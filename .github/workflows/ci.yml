@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rolezeiros:
+    name: Rolezeiros (lint, tipos, testes, build, e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/rolezeiros
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: rolezeiros
+          POSTGRES_PASSWORD: rolezeiros
+          POSTGRES_DB: rolezeiros
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U rolezeiros"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://rolezeiros:rolezeiros@localhost:5432/rolezeiros
+      TEST_DATABASE_URL: postgres://rolezeiros:rolezeiros@localhost:5432/rolezeiros_test
+      ADMIN_PASSWORD: admin-do-ci-123
+      APP_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/rolezeiros/package-lock.json
+      - run: npm ci
+      - name: Cria o banco de teste
+        run: psql postgres://rolezeiros:rolezeiros@localhost:5432/rolezeiros -c "create database rolezeiros_test"
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Migrações batem com o schema
+        run: npx drizzle-kit check
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/rolezeiros/playwright-report
+          retention-days: 7
+
+  docker:
+    name: Imagem Docker e Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Valida o docker-compose.yml
+        run: cp .env.example .env && docker compose config --quiet
+      - name: Build da imagem do Rolezeiros
+        run: docker build -t rolezeiros ./apps/rolezeiros

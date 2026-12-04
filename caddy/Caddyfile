@@ -1,0 +1,28 @@
+# Porta de entrada do arist.eu: um caminho por projeto.
+# SITE_ADDRESS vem do .env: "arist.eu" em produção (HTTPS automático via
+# Let's Encrypt) ou "http://localhost" para rodar na máquina.
+{$SITE_ADDRESS:http://localhost} {
+	encode zstd gzip
+
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+	}
+
+	# Rolezeiros: o Next usa basePath /rolezeiros, então o caminho passa inteiro.
+	@rolezeiros path /rolezeiros /rolezeiros/*
+	handle @rolezeiros {
+		reverse_proxy rolezeiros:3000
+	}
+
+	# Raiz: página em branco por enquanto.
+	handle {
+		root * /srv/site
+		file_server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
