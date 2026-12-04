@@ -18,7 +18,7 @@ export function EventCard({ event }: { event: EventSummary }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <h3 className="truncate font-bold">{event.title}</h3>
-          {event.viewerIsAttending && <span className="chip bg-ok-soft text-ok">Você vai</span>}
+          {event.viewerIsAttending && <span className="chip shrink-0 whitespace-nowrap bg-ok-soft text-ok">Você vai</span>}
         </div>
         <p className="truncate text-sm text-muted">
           {formatTime(event.arrivalTime)} · {event.place}

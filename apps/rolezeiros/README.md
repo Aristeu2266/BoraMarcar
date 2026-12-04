@@ -7,6 +7,12 @@ votação de quem vai. Mobile first, em português, no fuso de São Paulo.
 As regras completas estão em [docs/regras-de-negocio.md](../../docs/regras-de-negocio.md) e as decisões
 técnicas em [docs/adr](../../docs/adr/README.md).
 
+<p align="center">
+  <img src="../../docs/img/calendario.png" width="240" alt="Calendário de disponibilidade">
+  <img src="../../docs/img/role.png" width="240" alt="Página do rolê com votação e chat">
+  <img src="../../docs/img/avisos.png" width="240" alt="Pop-up de avisos">
+</p>
+
 ## Stack
 
 | Camada | Escolha |

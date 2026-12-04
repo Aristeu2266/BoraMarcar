@@ -8,6 +8,8 @@ Resumo das regras implementadas em `apps/rolezeiros/src/domain/`, todas validada
 - O **admin** é um usuário separado e único: aprova, rejeita, desativa, reativa e gera senha temporária.
   Não vê nem altera rolês e não aparece no calendário.
 - Desativar ou rejeitar derruba as sessões da pessoa na hora.
+- Desativar também tira a pessoa dos rolês que ainda não começaram, como se ela tivesse desmarcado presença
+  (a coroa passa adiante e a maioria é recontada).
 
 ## Calendário de disponibilidade
 - Cada membro marca um dia como livre **o dia todo** ou **a partir de um horário**, e pode desmarcar.
@@ -37,6 +39,7 @@ Só quem tem presença propõe e vota. Quem propõe não vota automaticamente. V
   votar a favor de outra retira o "a favor" anterior (o voto some, não vira contra).
 - Mais de 50% dos presentes **a favor**: o horário muda na hora e as outras propostas de horário abertas são encerradas.
 - Mais de 50% **contra**: a proposta é recusada. Metade exata não decide.
+- Não dá para propor um horário que já passou; se a maioria chegar depois que o horário proposto passou, a proposta é recusada.
 
 **Local**
 - Presentes **apoiam** quantas propostas quiserem; os apoios são só indicativos.
