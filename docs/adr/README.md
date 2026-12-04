@@ -1,0 +1,22 @@
+# Decisões de arquitetura (ADRs)
+
+Cada decisão importante fica registrada no formato ADR: contexto, opções, decisão e consequências.
+Status possíveis: **aceita**, **em aberto**, **substituída**.
+
+| # | Decisão | Status |
+| --- | --- | --- |
+| [001](001-next-em-subcaminho.md) | App Next.js em `/rolezeiros`, raiz em branco | aceita |
+| [002](002-postgresql.md) | PostgreSQL como banco | aceita |
+| [003](003-autenticacao-propria.md) | Autenticação própria com sessão no banco | aceita |
+| [004](004-drizzle.md) | Drizzle como ORM | aceita |
+| [005](005-hospedagem.md) | Hospedagem | em aberto |
+| [006](006-calendario-feito-a-mao.md) | Calendário feito à mão | aceita |
+| [007](007-aprovacao-e-admin.md) | Aprovação por status e admin separado | aceita |
+| [008](008-regras-de-votacao.md) | Regras de votação no servidor, com trava e expiração na leitura | aceita |
+| [009](009-polling.md) | Chat e avisos por consulta periódica | aceita |
+| [010](010-avatar-iniciais.md) | Avatar com iniciais, sem upload | aceita |
+| [011](011-sem-cache-components.md) | Next.js 16 sem Cache Components | aceita |
+| [012](012-datas-e-fuso.md) | Datas sem fuso e fuso fixo de São Paulo | aceita |
+| [013](013-migracoes-no-start.md) | Migrações versionadas aplicadas no start | aceita |
+| [014](014-estrategia-de-testes.md) | Testes de domínio contra Postgres real + e2e | aceita |
+| [015](015-repositorio-unico.md) | Repositório único com pastas, sem workspaces | aceita |

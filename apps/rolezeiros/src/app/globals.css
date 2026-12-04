@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+/* Tokens de cor do Rolezeiros: claro e escuro seguem o sistema. */
+:root {
+  --bg: #fbf7f2;
+  --surface: #ffffff;
+  --surface-2: #f4ede4;
+  --text: #1f1a16;
+  --muted: #6f655c;
+  --border: #e7ddd1;
+  --accent: #e8590c;
+  --accent-strong: #c2410c;
+  --accent-soft: #ffe8d6;
+  --ok: #15803d;
+  --ok-soft: #dcfce7;
+  --danger: #b91c1c;
+  --danger-soft: #fee2e2;
+  --heat-1: #fde7d3;
+  --heat-2: #fbc69a;
+  --heat-3: #f59f5b;
+  --heat-4: #e8590c;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161210;
+    --surface: #211b17;
+    --surface-2: #2b2420;
+    --text: #f4ece4;
+    --muted: #b3a597;
+    --border: #3a312b;
+    --accent: #ff7a2e;
+    --accent-strong: #ff9150;
+    --accent-soft: #43261a;
+    --ok: #4ade80;
+    --ok-soft: #173322;
+    --danger: #f87171;
+    --danger-soft: #3b1a1a;
+    --heat-1: #3d2618;
+    --heat-2: #6b3516;
+    --heat-3: #a54714;
+    --heat-4: #ff7a2e;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-heat-1: var(--heat-1);
+  --color-heat-2: var(--heat-2);
+  --color-heat-3: var(--heat-3);
+  --color-heat-4: var(--heat-4);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+@utility card {
+  @apply rounded-2xl border border-border bg-surface p-4 shadow-sm;
+}
+@utility btn {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-accent text-white hover:bg-accent-strong;
+}
+@utility btn-secondary {
+  @apply btn border border-border bg-surface text-text hover:bg-surface-2;
+}
+@utility btn-danger {
+  @apply btn border border-danger/40 bg-danger-soft text-danger hover:brightness-95;
+}
+@utility btn-ghost {
+  @apply btn text-muted hover:bg-surface-2 hover:text-text;
+}
+@utility btn-sm {
+  @apply min-h-9 rounded-lg px-3 text-xs;
+}
+@utility input {
+  @apply block min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-base text-text outline-none placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/25;
+}
+@utility label {
+  @apply mb-1 block text-sm font-medium text-text;
+}
+@utility chip {
+  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+}
