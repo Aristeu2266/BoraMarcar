@@ -1,0 +1,17 @@
+# Só o Postgres, com a porta exposta, para desenvolver com `npm run dev`:
+#   docker compose -f docker-compose.dev.yml up -d
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: rolezeiros
+      POSTGRES_PASSWORD: rolezeiros
+      POSTGRES_DB: rolezeiros
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata-dev:/var/lib/postgresql/data
+      - ./scripts/dev-init.sql:/docker-entrypoint-initdb.d/dev-init.sql:ro
+
+volumes:
+  pgdata-dev:

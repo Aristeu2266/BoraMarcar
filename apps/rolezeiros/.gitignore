@@ -43,3 +43,7 @@ next-env.d.ts
 # testes
 /playwright-report/
 /test-results/
+
+# gerado pelo next dev
+AGENTS.md
+CLAUDE.md

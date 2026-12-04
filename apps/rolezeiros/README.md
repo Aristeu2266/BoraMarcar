@@ -1,36 +1,68 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Rolezeiros
 
-## Getting Started
+Site fechado para um grupo de amigos combinar rolês: cada um marca num calendário os dias em que está
+livre, qualquer pessoa cria um rolê, os outros marcam presença, e mudanças de horário e local passam por
+votação de quem vai. Mobile first, em português, no fuso de São Paulo.
 
-First, run the development server:
+As regras completas estão em [docs/regras-de-negocio.md](../../docs/regras-de-negocio.md) e as decisões
+técnicas em [docs/adr](../../docs/adr/README.md).
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Stack
+
+| Camada | Escolha |
+| --- | --- |
+| Framework | Next.js 16 (App Router, Server Actions, `basePath: /rolezeiros`) |
+| UI | React 19 + Tailwind CSS 4, sem biblioteca de componentes |
+| Banco | PostgreSQL 17 + Drizzle ORM (postgres.js) |
+| Auth | Própria: Argon2id + sessão no banco (só o hash do token) + cookie HttpOnly |
+| Testes | Vitest (unitário e integração com Postgres real) + Playwright (e2e no celular) |
+| Infra | Docker (standalone), Caddy, GitHub Actions |
+
+## Estrutura
+
+```
+src/
+  app/            rotas (telas, Server Actions em app/actions, API de polling em app/api)
+    (auth)/       entrar, cadastro, aguardando
+    (app)/        área do membro: início (calendário), rolês, perfil
+    admin/        tela do admin
+  domain/         regras de negócio puras + acesso a dados (sem Next)
+  db/             schema Drizzle e conexão
+  lib/            auth (sessão, senha, limite de tentativas), datas, avatar
+  components/     componentes de UI reaproveitados
+drizzle/          migrações SQL versionadas
+scripts/          setup (migração + admin) e seed de desenvolvimento
+tests/            testes de integração de domínio e e2e (tests/e2e)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+A regra de ouro: **as telas não decidem nada**. Toda Server Action valida a sessão e chama uma função de
+`src/domain/`, que confere permissões e regras dentro de uma transação.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Desenvolvimento
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sh
+# na raiz do repositório: Postgres com porta exposta (cria também o banco de teste)
+docker compose -f docker-compose.dev.yml up -d
 
-## Learn More
+cd apps/rolezeiros
+npm ci
+cp .env.example .env.local     # ajuste ADMIN_PASSWORD
+npm run db:setup               # migrações + admin
+npm run db:seed                # opcional: amigos de exemplo (senha "rolezeiro")
+npm run dev                    # http://localhost:3000/rolezeiros
+```
 
-To learn more about Next.js, take a look at the following resources:
+| Script | O que faz |
+| --- | --- |
+| `npm run dev` | servidor de desenvolvimento |
+| `npm test` | testes unitários e de integração (banco `rolezeiros_test`, recriado a cada execução) |
+| `npm run test:e2e` | Playwright; sobe o app com `npm start` (rode `npm run build` antes) |
+| `npm run lint` / `npm run typecheck` | ESLint e TypeScript |
+| `npm run db:generate` | gera migração depois de mudar `src/db/schema.ts` |
+| `npm run db:studio` | Drizzle Studio para olhar o banco |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Modelo de dados
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Nove tabelas: `users`, `sessions`, `availabilities`, `events` (os rolês), `attendances`, `proposals`,
+`proposal_votes`, `comments` (o chat) e `notifications`. No código o rolê se chama `event`, porque
+`role` confunde com o papel do usuário. Detalhes em [`src/db/schema.ts`](src/db/schema.ts).
