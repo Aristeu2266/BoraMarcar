@@ -1,9 +1,11 @@
-import { and, asc, eq, ne } from "drizzle-orm";
-import type { DbOrTx } from "@/db";
-import { sessions, users } from "@/db/schema";
+import { and, asc, eq, gte, isNull, ne } from "drizzle-orm";
+import type { Db, DbOrTx } from "@/db";
+import { attendances, events, sessions, users } from "@/db/schema";
 import { randomAvatarColor, isAvatarColor } from "@/lib/avatar";
 import { generateTemporaryPassword, hashPassword, verifyPassword } from "@/lib/auth/password";
 import { invalidateUserSessions } from "@/lib/auth/session";
+import { hasStarted, localNow } from "@/lib/time";
+import { leaveEvent } from "./events";
 import { fail } from "./errors";
 import { isUuid } from "./shared";
 import { displayNameSchema, parseOrFail, passwordSchema, usernameSchema } from "./validation";
@@ -76,7 +78,9 @@ const ALLOWED_FROM: Record<AdminAction, string[]> = {
   enable: ["disabled"],
 };
 
-export async function changeMemberStatus(db: DbOrTx, userId: string, action: AdminAction) {
+export type { AdminAction };
+
+export async function changeMemberStatus(db: Db, userId: string, action: AdminAction, now = new Date()) {
   if (!isUuid(userId)) fail("not_found", "Conta não encontrada.");
   const [user] = await db
     .select({ status: users.status })
@@ -87,6 +91,23 @@ export async function changeMemberStatus(db: DbOrTx, userId: string, action: Adm
   if (!ALLOWED_FROM[action].includes(user.status)) fail("invalid_transition", "Essa ação não vale para o status atual da conta.");
   await db.update(users).set({ status: NEXT_STATUS[action] }).where(eq(users.id, userId));
   if (action === "reject" || action === "disable") await invalidateUserSessions(db, userId);
+  if (action === "disable") await leaveFutureEvents(db, userId, now);
+}
+
+/**
+ * Conta desativada sai dos rolês que ainda não começaram, como se tivesse desmarcado presença:
+ * a coroa passa adiante, os votos somem e a maioria é recontada. Rolê em que ela estava sozinha é apagado.
+ */
+async function leaveFutureEvents(db: Db, userId: string, now: Date) {
+  const rows = await db
+    .select({ id: events.id, date: events.date, arrivalTime: events.arrivalTime })
+    .from(attendances)
+    .innerJoin(events, eq(events.id, attendances.eventId))
+    .where(and(eq(attendances.userId, userId), isNull(events.deletedAt), gte(events.date, localNow(now).date)));
+  for (const e of rows) {
+    if (hasStarted(e.date, e.arrivalTime, now)) continue;
+    await leaveEvent(db, userId, e.id, { confirmDelete: true }, now);
+  }
 }
 
 /** Gera senha temporária, derruba as sessões da pessoa e devolve a senha para o admin repassar. */

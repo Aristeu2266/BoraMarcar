@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getDb } from "@/db";
-import { listComments } from "@/domain/comments";
+import { recentComments } from "@/domain/comments";
 import { eventDetail } from "@/domain/queries";
 import { Avatar } from "@/components/avatar";
 import { requireMember } from "@/lib/auth/current";
@@ -25,7 +25,7 @@ export default async function EventPage({ params }: Params) {
   const db = getDb();
   const event = await eventDetail(db, id, user.id);
   if (!event) notFound();
-  const messages = await listComments(db, id);
+  const messages = await recentComments(db, id);
   const n = event.attendees.length;
 
   return (

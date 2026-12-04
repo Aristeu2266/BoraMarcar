@@ -8,14 +8,19 @@ import { requireMember } from "@/lib/auth/current";
 
 export async function setAvailabilityAction(day: string, availableFrom: string | null): Promise<ActionState> {
   const user = await requireMember();
-  const result = await runAction(() => setAvailability(getDb(), user.id, { day, availableFrom }));
+  const result = await runAction(() =>
+    setAvailability(getDb(), user.id, {
+      day: String(day),
+      availableFrom: typeof availableFrom === "string" && availableFrom ? availableFrom : null,
+    }),
+  );
   revalidatePath("/");
   return result;
 }
 
 export async function clearAvailabilityAction(day: string): Promise<ActionState> {
   const user = await requireMember();
-  const result = await runAction(() => clearAvailability(getDb(), user.id, day));
+  const result = await runAction(() => clearAvailability(getDb(), user.id, String(day)));
   revalidatePath("/");
   return result;
 }

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
 import { attendances, events, proposalVotes, proposals, users } from "@/db/schema";
 import { hasStarted, localNow, toHHMM } from "@/lib/time";
@@ -60,15 +60,15 @@ export async function upcomingEvents(db: DbOrTx, viewerId: string, now = new Dat
 
 /** Rolês que já começaram, do mais recente ao mais antigo. */
 export async function pastEvents(db: DbOrTx, viewerId: string, now = new Date(), limit = 30): Promise<EventSummary[]> {
-  const today = localNow(now).date;
+  const local = localNow(now);
+  const started = sql`(${events.date} < ${local.date} or (${events.date} = ${local.date} and ${events.arrivalTime} <= ${local.time}))`;
   const rows = await db
     .select()
     .from(events)
-    .where(and(isNull(events.deletedAt), lt(events.date, sql`(${today}::date + 1)`)))
+    .where(and(isNull(events.deletedAt), started))
     .orderBy(desc(events.date), desc(events.arrivalTime))
-    .limit(limit + 10);
-  const past = rows.filter((e) => hasStarted(e.date, e.arrivalTime, now)).slice(0, limit);
-  return withAttendees(db, past, viewerId);
+    .limit(limit);
+  return withAttendees(db, rows, viewerId);
 }
 
 async function withAttendees(db: DbOrTx, rows: (typeof events.$inferSelect)[], viewerId: string) {

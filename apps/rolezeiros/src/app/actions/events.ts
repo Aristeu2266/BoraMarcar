@@ -79,7 +79,7 @@ export async function leaveAction(eventId: string, confirmDelete: boolean): Prom
   const user = await requireMember();
   let deleted = false;
   const result = await runAction(async () => {
-    const outcome = await leaveEvent(getDb(), user.id, eventId, { confirmDelete });
+    const outcome = await leaveEvent(getDb(), user.id, eventId, { confirmDelete: confirmDelete === true });
     deleted = outcome.outcome === "deleted";
   });
   if (deleted) {
@@ -103,6 +103,7 @@ export async function proposeAction(eventId: string, _prev: ActionState, formDat
 
 export async function voteTimeAction(eventId: string, proposalId: string, vote: "for" | "against" | null): Promise<ActionState> {
   const user = await requireMember();
+  if (vote !== null && vote !== "for" && vote !== "against") return { error: "Voto inválido." };
   const result = await runAction(() => voteOnTimeProposal(getDb(), user.id, proposalId, vote));
   refresh(eventId);
   return result;
@@ -110,14 +111,14 @@ export async function voteTimeAction(eventId: string, proposalId: string, vote: 
 
 export async function supportPlaceAction(eventId: string, proposalId: string, support: boolean): Promise<ActionState> {
   const user = await requireMember();
-  const result = await runAction(() => supportPlaceProposal(getDb(), user.id, proposalId, support));
+  const result = await runAction(() => supportPlaceProposal(getDb(), user.id, proposalId, support === true));
   refresh(eventId);
   return result;
 }
 
 export async function decidePlaceAction(eventId: string, proposalId: string, accept: boolean): Promise<ActionState> {
   const user = await requireMember();
-  const result = await runAction(() => decidePlaceProposal(getDb(), user.id, proposalId, accept));
+  const result = await runAction(() => decidePlaceProposal(getDb(), user.id, proposalId, accept === true));
   refresh(eventId);
   return result;
 }
@@ -125,6 +126,6 @@ export async function decidePlaceAction(eventId: string, proposalId: string, acc
 export async function postCommentAction(eventId: string, body: string): Promise<ActionState> {
   const user = await requireMember();
   return runAction(async () => {
-    await postComment(getDb(), user.id, eventId, body);
+    await postComment(getDb(), user.id, eventId, typeof body === "string" ? body : "");
   });
 }

@@ -3,7 +3,6 @@
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { authenticate, signUp } from "@/domain/accounts";
-import { DomainError } from "@/domain/errors";
 import { runAction, str, type ActionState } from "@/lib/action";
 import { clientIp, deleteSessionCookie, getCurrentSession, setSessionCookie } from "@/lib/auth/current";
 import { adminLimiter, loginLimiter } from "@/lib/auth/rate-limit";
@@ -27,17 +26,14 @@ export async function loginAction(_prev: ActionState, formData: FormData): Promi
     return { error: `Muitas tentativas. Tente de novo em ${Math.ceil(wait / 60000)} min.` };
   }
 
+  // Conta a tentativa antes do hash (que é lento): requisições em paralelo não furam o limite.
+  keys.forEach((k) => limiter.hit(k));
   let destination = "/";
   const result = await runAction(async () => {
-    try {
-      const user = await authenticate(getDb(), username, password);
-      keys.forEach((k) => limiter.reset(k));
-      await startSession(user.id);
-      destination = user.role === "admin" ? "/admin" : user.status === "approved" ? "/" : "/aguardando";
-    } catch (error) {
-      if (error instanceof DomainError && error.code === "invalid_credentials") keys.forEach((k) => limiter.hit(k));
-      throw error;
-    }
+    const user = await authenticate(getDb(), username, password);
+    keys.forEach((k) => limiter.reset(k));
+    await startSession(user.id);
+    destination = user.role === "admin" ? "/admin" : user.status === "approved" ? "/" : "/aguardando";
   });
   if (result?.error) return result;
   redirect(destination);

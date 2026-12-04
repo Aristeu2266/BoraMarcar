@@ -233,3 +233,25 @@ describe("concorrência", () => {
     expect(accepted).toHaveLength(5); // um aviso por presente, uma vez só
   });
 });
+
+describe("horário que já passou", () => {
+  it("não dá para propor um horário que já passou", async () => {
+    const people = [await makeUser(), await makeUser()];
+    const today = await createEvent(db, people[0].id, { ...base, date: "2026-12-04", arrivalTime: "22:00" }, NOW);
+    await joinEvent(db, people[1].id, today.id, NOW);
+    await expectCode(createProposal(db, people[1].id, today.id, { field: "time", value: "11:00" }, NOW), "in_the_past");
+  });
+
+  it("proposta aprovada depois que o horário passou é recusada, não aplicada", async () => {
+    const people = [await makeUser(), await makeUser(), await makeUser()];
+    const today = await createEvent(db, people[0].id, { ...base, date: "2026-12-04", arrivalTime: "22:00" }, NOW);
+    for (const p of people.slice(1)) await joinEvent(db, p.id, today.id, NOW);
+    const p = await createProposal(db, people[1].id, today.id, { field: "time", value: "13:00" }, NOW);
+    const later = at("2026-12-04", "14:00");
+    await voteOnTimeProposal(db, people[0].id, p.id, "for", later);
+    await voteOnTimeProposal(db, people[1].id, p.id, "for", later);
+    const d = await eventDetail(db, today.id, people[0].id, later);
+    expect(d?.arrivalTime).toBe("22:00");
+    expect(d?.closedProposals[0].status).toBe("rejected");
+  });
+});

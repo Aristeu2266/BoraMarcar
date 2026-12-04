@@ -13,6 +13,8 @@ export function NoticesPopup({ initial }: { initial: Notice[] }) {
   const [open, setOpen] = useState(initial.length > 0);
   const [pending, startTransition] = useTransition();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  // Ids já dispensados: uma consulta que volte antes do servidor gravar o "ciente" não reabre o pop-up.
+  const dismissed = useRef(new Set<number>());
 
   useEffect(() => {
     const timer = setInterval(async () => {
@@ -21,10 +23,11 @@ export function NoticesPopup({ initial }: { initial: Notice[] }) {
         const res = await fetch("/rolezeiros/api/avisos", { cache: "no-store" });
         if (!res.ok) return;
         const data = (await res.json()) as { notices: Notice[] };
+        const fresh = data.notices.filter((n) => !dismissed.current.has(n.id));
         setNotices((current) => {
           const known = new Set(current.map((n) => n.id));
-          if (data.notices.some((n) => !known.has(n.id))) setOpen(true);
-          return data.notices;
+          if (fresh.some((n) => !known.has(n.id))) setOpen(true);
+          return fresh;
         });
       } catch {
         // sem rede: tenta de novo na próxima rodada
@@ -42,6 +45,7 @@ export function NoticesPopup({ initial }: { initial: Notice[] }) {
 
   function dismiss() {
     const ids = notices.map((n) => n.id);
+    ids.forEach((id) => dismissed.current.add(id));
     setOpen(false);
     setNotices([]);
     startTransition(() => markNoticesSeenAction(ids));

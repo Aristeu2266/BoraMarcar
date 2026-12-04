@@ -11,8 +11,23 @@ cd "$(dirname "$0")/.."
 . ./.env
 
 mkdir -p backups
-file="backups/rolezeiros-$(date +%Y%m%d-%H%M%S).sql.gz"
-docker compose exec -T db pg_dump -U "${POSTGRES_USER:-rolezeiros}" -d "${POSTGRES_DB:-rolezeiros}" --clean --if-exists | gzip > "$file"
+stamp="$(date +%Y%m%d-%H%M%S)"
+tmp="backups/.rolezeiros-$stamp.sql"
+file="backups/rolezeiros-$stamp.sql.gz"
+
+# Sem pipe: se o pg_dump falhar, o script para aqui e nenhum backup antigo é apagado.
+if ! docker compose exec -T db pg_dump -U "${POSTGRES_USER:-rolezeiros}" -d "${POSTGRES_DB:-rolezeiros}" --clean --if-exists > "$tmp"; then
+  echo "ERRO: pg_dump falhou; backups antigos mantidos" >&2
+  rm -f "$tmp"
+  exit 1
+fi
+if ! grep -q "PostgreSQL database dump complete" "$tmp"; then
+  echo "ERRO: dump incompleto; backups antigos mantidos" >&2
+  rm -f "$tmp"
+  exit 1
+fi
+gzip -c "$tmp" > "$file"
+rm -f "$tmp"
 echo "backup salvo em $file ($(du -h "$file" | cut -f1))"
 
 # Apaga só os arquivos antigos deste padrão, do 15º em diante.

@@ -123,3 +123,30 @@ describe("sessões", () => {
     expect(await validateSessionToken(db, "token-inventado", t0)).toBeNull();
   });
 });
+
+describe("desativar membro", () => {
+  it("tira a pessoa dos rolês futuros, passa a coroa e reconta a maioria", async () => {
+    const { createEvent, joinEvent } = await import("@/domain/events");
+    const { createProposal, voteOnTimeProposal } = await import("@/domain/proposals");
+    const { eventDetail } = await import("@/domain/queries");
+    const now = new Date();
+    const date = new Date(now.getTime() + 5 * 864e5).toISOString().slice(0, 10);
+    const mk = async (u: string) => {
+      const { id } = await signUp(db, { username: u, displayName: u, password: "segredo123" });
+      await changeMemberStatus(db, id, "approve");
+      return id;
+    };
+    const [ana, bia, caio, davi] = [await mk("ana"), await mk("bia"), await mk("caio"), await mk("davi")];
+    const event = await createEvent(db, ana, { title: "X", description: "", date, arrivalTime: "18:00", place: "Bar" });
+    for (const id of [bia, caio, davi]) await joinEvent(db, id, event.id);
+    const p = await createProposal(db, bia, event.id, { field: "time", value: "20:00" });
+    await voteOnTimeProposal(db, bia, p.id, "for");
+    await voteOnTimeProposal(db, caio, p.id, "for"); // 2 de 4: não decide
+
+    await changeMemberStatus(db, ana, "disable");
+    const d = await eventDetail(db, event.id, bia);
+    expect(d?.creatorId).toBe(bia);
+    expect(d?.attendees.map((a) => a.id)).toEqual([bia, caio, davi]);
+    expect(d?.arrivalTime).toBe("20:00"); // 2 de 3 agora decide
+  });
+});

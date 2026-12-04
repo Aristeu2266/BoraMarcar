@@ -1,7 +1,7 @@
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/db";
 import { events, proposalVotes, proposals, type Proposal } from "@/db/schema";
-import { localNow, toHHMM } from "@/lib/time";
+import { hasStarted, localNow, toHHMM } from "@/lib/time";
 import { fail } from "./errors";
 import { decideTimeProposal } from "./majority";
 import { assertAttendee, assertNotStarted, attendeeIds, isUuid, lockEvent, notify } from "./shared";
@@ -76,6 +76,7 @@ export async function createProposal(
     if (input.field === "time") {
       const newTime = parseOrFail(timeSchema, input.value);
       if (newTime === toHHMM(event.arrivalTime)) fail("same_value", "Esse já é o horário do rolê.");
+      if (hasStarted(event.date, newTime, now)) fail("in_the_past", "Esse horário já passou.");
       values = { newTime, newPlace: null };
     } else {
       const newPlace = parseOrFail(placeSchema, input.value);
@@ -120,9 +121,13 @@ export async function evaluateTimeProposals(tx: DbOrTx, eventId: string, now = n
     .groupBy(proposalVotes.proposalId);
   const byId = new Map(counts.map((c) => [c.proposalId, c]));
 
+  const [{ date }] = await tx.select({ date: events.date }).from(events).where(eq(events.id, eventId));
+
   for (const p of open) {
     const c = byId.get(p.id);
-    const outcome = decideTimeProposal(c?.votesFor ?? 0, c?.votesAgainst ?? 0, attendees.length);
+    let outcome = decideTimeProposal(c?.votesFor ?? 0, c?.votesAgainst ?? 0, attendees.length);
+    // Um horário que passou enquanto a votação rolava não pode ser aplicado (o rolê viraria "passado").
+    if (outcome === "accepted" && hasStarted(date, p.newTime!, now)) outcome = "rejected";
     if (outcome === "accepted") {
       await tx.update(events).set({ arrivalTime: p.newTime! }).where(eq(events.id, eventId));
       await tx.update(proposals).set({ status: "accepted", resolvedAt: now }).where(eq(proposals.id, p.id));
