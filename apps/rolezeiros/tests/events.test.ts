@@ -116,3 +116,10 @@ describe("edição", () => {
     expect(await upcomingEvents(db, ana.id, later)).toEqual([]);
   });
 });
+
+describe("ids inválidos", () => {
+  it("viram 'não encontrado' em vez de erro de SQL", async () => {
+    const ana = await makeUser();
+    await expectCode(joinEvent(db, ana.id, "nao-e-um-uuid", NOW), "event_not_found");
+  });
+});

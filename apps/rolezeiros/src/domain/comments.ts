@@ -2,12 +2,14 @@ import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
 import { comments, events, users } from "@/db/schema";
 import { fail } from "./errors";
+import { isUuid } from "./shared";
 import { commentSchema, parseOrFail } from "./validation";
 
 /* Chat do rolê (RF15): qualquer membro escreve, inclusive em rolês passados. */
 
 export async function postComment(db: DbOrTx, userId: string, eventId: string, body: string, now = new Date()) {
   const text = parseOrFail(commentSchema, body);
+  if (!isUuid(eventId)) fail("event_not_found", "Rolê não encontrado.");
   const [event] = await db
     .select({ id: events.id })
     .from(events)

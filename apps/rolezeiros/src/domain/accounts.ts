@@ -1,10 +1,11 @@
 import { and, asc, eq, ne } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
-import { users } from "@/db/schema";
+import { sessions, users } from "@/db/schema";
 import { randomAvatarColor, isAvatarColor } from "@/lib/avatar";
 import { generateTemporaryPassword, hashPassword, verifyPassword } from "@/lib/auth/password";
 import { invalidateUserSessions } from "@/lib/auth/session";
 import { fail } from "./errors";
+import { isUuid } from "./shared";
 import { displayNameSchema, parseOrFail, passwordSchema, usernameSchema } from "./validation";
 
 export const ADMIN_USERNAME = "admin";
@@ -76,6 +77,7 @@ const ALLOWED_FROM: Record<AdminAction, string[]> = {
 };
 
 export async function changeMemberStatus(db: DbOrTx, userId: string, action: AdminAction) {
+  if (!isUuid(userId)) fail("not_found", "Conta não encontrada.");
   const [user] = await db
     .select({ status: users.status })
     .from(users)
@@ -89,6 +91,7 @@ export async function changeMemberStatus(db: DbOrTx, userId: string, action: Adm
 
 /** Gera senha temporária, derruba as sessões da pessoa e devolve a senha para o admin repassar. */
 export async function resetMemberPassword(db: DbOrTx, userId: string) {
+  if (!isUuid(userId)) fail("not_found", "Conta não encontrada.");
   const temporary = generateTemporaryPassword();
   const updated = await db
     .update(users)
@@ -111,7 +114,6 @@ export async function changePassword(
   const next = parseOrFail(passwordSchema, input.next);
   await db.update(users).set({ passwordHash: await hashPassword(next) }).where(eq(users.id, userId));
   // Encerra as outras sessões (ex.: a senha do admin vazou para quem não devia).
-  const { sessions } = await import("@/db/schema");
   if (keepSessionId) {
     await db.delete(sessions).where(and(eq(sessions.userId, userId), ne(sessions.id, keepSessionId)));
   } else {

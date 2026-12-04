@@ -4,7 +4,7 @@ import { events, proposalVotes, proposals, type Proposal } from "@/db/schema";
 import { localNow, toHHMM } from "@/lib/time";
 import { fail } from "./errors";
 import { decideTimeProposal } from "./majority";
-import { assertAttendee, assertNotStarted, attendeeIds, lockEvent, notify } from "./shared";
+import { assertAttendee, assertNotStarted, attendeeIds, isUuid, lockEvent, notify } from "./shared";
 import { parseOrFail, placeSchema, timeSchema } from "./validation";
 
 /*
@@ -18,6 +18,7 @@ import { parseOrFail, placeSchema, timeSchema } from "./validation";
  */
 
 async function lockProposal(tx: DbOrTx, proposalId: string) {
+  if (!isUuid(proposalId)) fail("proposal_not_found", "Proposta não encontrada.");
   const [proposal] = await tx.select().from(proposals).where(eq(proposals.id, proposalId)).limit(1);
   if (!proposal) fail("proposal_not_found", "Proposta não encontrada.");
   const event = await lockEvent(tx, proposal.eventId);

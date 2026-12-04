@@ -9,7 +9,15 @@ import { fail } from "./errors";
  * Toda escrita num rolê começa por aqui, então presença, votos e mudanças do
  * mesmo rolê ficam em fila: duas pessoas votando ao mesmo tempo não contam errado.
  */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Ids chegam da interface: um texto qualquer vira "não encontrado", não erro de SQL. */
+export function isUuid(value: string): boolean {
+  return UUID.test(value);
+}
+
 export async function lockEvent(tx: DbOrTx, eventId: string): Promise<Event> {
+  if (!isUuid(eventId)) fail("event_not_found", "Rolê não encontrado.");
   const [event] = await tx
     .select()
     .from(events)
