@@ -1,0 +1,50 @@
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
+import type { DbOrTx } from "@/db";
+import { comments, events, users } from "@/db/schema";
+import { fail } from "./errors";
+import { commentSchema, parseOrFail } from "./validation";
+
+/* Chat do rolê (RF15): qualquer membro escreve, inclusive em rolês passados. */
+
+export async function postComment(db: DbOrTx, userId: string, eventId: string, body: string, now = new Date()) {
+  const text = parseOrFail(commentSchema, body);
+  const [event] = await db
+    .select({ id: events.id })
+    .from(events)
+    .where(and(eq(events.id, eventId), isNull(events.deletedAt)))
+    .limit(1);
+  if (!event) fail("event_not_found", "Rolê não encontrado.");
+  const [comment] = await db.insert(comments).values({ eventId, userId, body: text, createdAt: now }).returning();
+  return comment;
+}
+
+export interface ChatMessage {
+  id: number;
+  body: string;
+  createdAt: string;
+  user: { id: string; displayName: string; avatarColor: string };
+}
+
+/** Mensagens depois de um id (para a consulta periódica), em ordem cronológica. */
+export async function listComments(db: DbOrTx, eventId: string, afterId = 0, limit = 200): Promise<ChatMessage[]> {
+  const rows = await db
+    .select({
+      id: comments.id,
+      body: comments.body,
+      createdAt: comments.createdAt,
+      userId: users.id,
+      displayName: users.displayName,
+      avatarColor: users.avatarColor,
+    })
+    .from(comments)
+    .innerJoin(users, eq(users.id, comments.userId))
+    .where(and(eq(comments.eventId, eventId), gt(comments.id, afterId)))
+    .orderBy(asc(comments.id))
+    .limit(limit);
+  return rows.map((r) => ({
+    id: r.id,
+    body: r.body,
+    createdAt: r.createdAt.toISOString(),
+    user: { id: r.userId, displayName: r.displayName, avatarColor: r.avatarColor },
+  }));
+}
