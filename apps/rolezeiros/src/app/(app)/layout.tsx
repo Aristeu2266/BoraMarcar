@@ -1,0 +1,32 @@
+import Link from "next/link";
+import { getDb } from "@/db";
+import { unseenNotices } from "@/domain/notifications";
+import { Avatar } from "@/components/avatar";
+import { NoticesPopup } from "@/components/notices-popup";
+import { requireMember } from "@/lib/auth/current";
+
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const user = await requireMember();
+  const notices = await unseenNotices(getDb(), user.id);
+
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col">
+      <header className="sticky top-0 z-20 border-b border-border bg-bg/90 backdrop-blur">
+        <div className="flex h-14 items-center justify-between px-4">
+          <Link href="/" className="text-xl font-black tracking-tight">
+            Role<span className="text-accent">zeiros</span>
+          </Link>
+          <nav className="flex items-center gap-1">
+            <Link href="/roles/passados" className="btn-ghost btn-sm">Passados</Link>
+            <Link href="/roles/novo" className="btn-primary btn-sm">+ Rolê</Link>
+            <Link href="/perfil" className="ml-1 rounded-full" aria-label="Meu perfil">
+              <Avatar name={user.displayName} color={user.avatarColor} size="sm" />
+            </Link>
+          </nav>
+        </div>
+      </header>
+      <main className="flex-1 px-4 py-5">{children}</main>
+      <NoticesPopup initial={notices} />
+    </div>
+  );
+}

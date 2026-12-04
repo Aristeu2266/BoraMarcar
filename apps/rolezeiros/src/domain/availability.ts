@@ -1,4 +1,4 @@
-import { and, asc, between, eq, isNull } from "drizzle-orm";
+import { and, asc, between, eq, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
 import { availabilities, events, users } from "@/db/schema";
 import { localNow, toHHMM } from "@/lib/time";
@@ -71,4 +71,13 @@ export async function eventsBetween(db: DbOrTx, from: string, to: string) {
     .from(events)
     .where(and(between(events.date, from, to), isNull(events.deletedAt)))
     .orderBy(asc(events.date), asc(events.arrivalTime));
+}
+
+/** Quantos membros aprovados existem (base da escala de cor do calendário). */
+export async function countMembers(db: DbOrTx): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(users)
+    .where(and(eq(users.status, "approved"), eq(users.role, "member")));
+  return row?.n ?? 0;
 }

@@ -94,9 +94,13 @@ function utcDate(date: string): Date {
   return new Date(Date.UTC(y, m - 1, d));
 }
 
-/** "sábado, 6 de dezembro" */
+function capitalizeFirst(text: string): string {
+  return text.charAt(0).toLocaleUpperCase("pt-BR") + text.slice(1);
+}
+
+/** "Sábado, 6 de dezembro" */
 export function formatLongDate(date: string): string {
-  return longFmt.format(utcDate(date));
+  return capitalizeFirst(longFmt.format(utcDate(date)));
 }
 
 /** "sáb. 06/12" */
@@ -105,9 +109,9 @@ export function formatShortDate(date: string): string {
   return `${weekdayFmt.format(utcDate(date))} ${d}/${m}`;
 }
 
-/** "dezembro de 2026" */
+/** "Dezembro de 2026" */
 export function formatMonth(month: string): string {
-  return monthFmt.format(utcDate(`${month}-01`));
+  return capitalizeFirst(monthFmt.format(utcDate(`${month}-01`)));
 }
 
 /** "19h" ou "19h30" */

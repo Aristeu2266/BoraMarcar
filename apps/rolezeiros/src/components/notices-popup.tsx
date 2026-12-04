@@ -1,0 +1,82 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { markNoticesSeenAction } from "@/app/actions/notices";
+import type { Notice } from "@/domain/notifications";
+
+const POLL_MS = 30_000;
+
+/** Pop-up de avisos (RF17): abre ao entrar se houver pendências e consulta novidades a cada 30 s. */
+export function NoticesPopup({ initial }: { initial: Notice[] }) {
+  const [notices, setNotices] = useState(initial);
+  const [open, setOpen] = useState(initial.length > 0);
+  const [pending, startTransition] = useTransition();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch("/rolezeiros/api/avisos", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { notices: Notice[] };
+        setNotices((current) => {
+          const known = new Set(current.map((n) => n.id));
+          if (data.notices.some((n) => !known.has(n.id))) setOpen(true);
+          return data.notices;
+        });
+      } catch {
+        // sem rede: tenta de novo na próxima rodada
+      }
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && notices.length > 0 && !dialog.open) dialog.showModal();
+    if ((!open || notices.length === 0) && dialog.open) dialog.close();
+  }, [open, notices.length]);
+
+  function dismiss() {
+    const ids = notices.map((n) => n.id);
+    setOpen(false);
+    setNotices([]);
+    startTransition(() => markNoticesSeenAction(ids));
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      onCancel={(e) => {
+        e.preventDefault();
+        dismiss();
+      }}
+      className="m-auto w-[min(92vw,26rem)] rounded-2xl border border-border bg-surface p-0 text-text shadow-xl backdrop:bg-black/50"
+    >
+      <div className="p-5">
+        <h2 className="flex items-center gap-2 text-lg font-bold">
+          <span aria-hidden>🔔</span> Novidades
+        </h2>
+        <ul className="mt-3 max-h-[50vh] space-y-2 overflow-y-auto">
+          {notices.map((n) => (
+            <li key={n.id} className="rounded-xl bg-surface-2 p-3 text-sm">
+              {n.eventId ? (
+                <Link href={`/roles/${n.eventId}`} onClick={dismiss} className="hover:underline">
+                  {n.text}
+                </Link>
+              ) : (
+                n.text
+              )}
+            </li>
+          ))}
+        </ul>
+        <button onClick={dismiss} disabled={pending} className="btn-primary mt-4 w-full">
+          Ok, entendi
+        </button>
+      </div>
+    </dialog>
+  );
+}
