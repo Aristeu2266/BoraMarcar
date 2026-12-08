@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
 import { signUpAction } from "@/app/actions/auth";
 import { FormError } from "@/components/form-status";
 import { SubmitButton } from "@/components/submit-button";
+import { useFormAction } from "@/hooks/use-form-action";
 
 export function SignUpForm() {
-  const [state, action] = useActionState(signUpAction, undefined);
+  const { state, pending, formProps } = useFormAction(signUpAction);
   return (
-    <form action={action} className="card space-y-4">
+    <form {...formProps} className="card space-y-4">
       <div>
         <label className="label" htmlFor="displayName">Como te chamam</label>
         <input id="displayName" name="displayName" className="input" maxLength={40} placeholder="Ex.: Zé Carlos" required />
@@ -38,7 +38,7 @@ export function SignUpForm() {
         <input id="confirm" name="confirm" type="password" className="input" autoComplete="new-password" minLength={8} required />
       </div>
       <FormError message={state?.error} />
-      <SubmitButton className="btn-primary w-full" pendingText="Criando…">Criar conta</SubmitButton>
+      <SubmitButton pending={pending} className="btn-primary w-full" pendingText="Criando…">Criar conta</SubmitButton>
       <p className="text-center text-sm text-muted">
         Já tem conta? <Link href="/entrar" className="font-semibold text-accent">Entrar</Link>
       </p>

@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { changeDirectlyAction, proposeAction, updateDetailsAction } from "@/app/actions/events";
 import { FormError, FormOk } from "@/components/form-status";
 import { SubmitButton } from "@/components/submit-button";
+import { useFormAction } from "@/hooks/use-form-action";
 
 interface Props {
   eventId: string;
@@ -57,9 +58,9 @@ function Disclosure({ title, children, defaultOpen = false }: { title: string; c
 }
 
 function DetailsForm({ eventId, title, description }: Props) {
-  const [state, action] = useActionState(updateDetailsAction.bind(null, eventId), undefined);
+  const { state, pending, formProps } = useFormAction(updateDetailsAction.bind(null, eventId));
   return (
-    <form action={action} className="space-y-3">
+    <form {...formProps} className="space-y-3">
       <div>
         <label className="label" htmlFor="title">Nome</label>
         <input id="title" name="title" className="input" defaultValue={title} maxLength={80} required />
@@ -70,15 +71,15 @@ function DetailsForm({ eventId, title, description }: Props) {
       </div>
       <FormError message={state?.error} />
       <FormOk message={state?.message} />
-      <SubmitButton className="btn-primary w-full">Salvar</SubmitButton>
+      <SubmitButton pending={pending} className="btn-primary w-full">Salvar</SubmitButton>
     </form>
   );
 }
 
 function DirectForm({ eventId, arrivalTime, place }: Props) {
-  const [state, action] = useActionState(changeDirectlyAction.bind(null, eventId), undefined);
+  const { state, pending, formProps } = useFormAction(changeDirectlyAction.bind(null, eventId));
   return (
-    <form action={action} className="space-y-3">
+    <form {...formProps} className="space-y-3">
       <p className="text-xs text-muted">Só você confirmou até agora, então dá para mudar direto, sem votação.</p>
       <div className="grid grid-cols-[7rem_1fr] gap-3">
         <div>
@@ -92,16 +93,16 @@ function DirectForm({ eventId, arrivalTime, place }: Props) {
       </div>
       <FormError message={state?.error} />
       <FormOk message={state?.message} />
-      <SubmitButton className="btn-primary w-full">Salvar</SubmitButton>
+      <SubmitButton pending={pending} className="btn-primary w-full">Salvar</SubmitButton>
     </form>
   );
 }
 
 function ProposeForm({ eventId, arrivalTime }: Props) {
   const [field, setField] = useState<"time" | "place">("time");
-  const [state, action] = useActionState(proposeAction.bind(null, eventId), undefined);
+  const { state, pending, formProps } = useFormAction(proposeAction.bind(null, eventId), { resetOnOk: true });
   return (
-    <form action={action} className="space-y-3">
+    <form {...formProps} className="space-y-3">
       <input type="hidden" name="field" value={field} />
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1" role="tablist">
         {(["time", "place"] as const).map((f) => (
@@ -132,7 +133,7 @@ function ProposeForm({ eventId, arrivalTime }: Props) {
       )}
       <FormError message={state?.error} />
       <FormOk message={state?.message} />
-      <SubmitButton className="btn-primary w-full">Abrir proposta</SubmitButton>
+      <SubmitButton pending={pending} className="btn-primary w-full">Abrir proposta</SubmitButton>
     </form>
   );
 }

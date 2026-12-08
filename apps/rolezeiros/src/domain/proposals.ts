@@ -3,16 +3,17 @@ import type { Db, DbOrTx } from "@/db";
 import { events, proposalVotes, proposals, type Proposal } from "@/db/schema";
 import { hasStarted, localNow, toHHMM } from "@/lib/time";
 import { fail } from "./errors";
-import { decideTimeProposal } from "./majority";
+import { decideTimeProposal, pickWinner } from "./majority";
 import { assertAttendee, assertNotStarted, attendeeIds, isUuid, lockEvent, notify } from "./shared";
 import { parseOrFail, placeSchema, timeSchema } from "./validation";
 
 /*
  * Propostas de mudança (RF10 a RF13). Regras:
- * - só presentes propõem e votam; quem propõe não vota automaticamente;
- * - horário: voto a favor ou contra; contra vale em quantas quiser, a favor só em uma
- *   por vez (votar a favor de outra retira o voto a favor anterior, sem virar contra);
- *   mais de 50% dos presentes decide, e a aprovada encerra as outras de horário;
+ * - só presentes propõem e votam; quem propõe já entra votando a favor (docs/adr/017);
+ * - propor um valor que já tem proposta aberta não cria outra: vira voto a favor na existente;
+ * - horário: voto a favor ou contra, em quantas propostas quiser, mas nunca os dois na mesma;
+ *   mais de 50% dos presentes decide, e a aprovada encerra as outras de horário. Se mais de uma
+ *   passar de 50% ao mesmo tempo, vence a com mais votos a favor e, no empate, o horário mais cedo;
  * - local: apoio em quantas quiser, só indicativo; o criador aceita ou recusa;
  * - proposta aberta expira quando o rolê começa (calculado na leitura, docs/adr/008).
  */
@@ -80,22 +81,56 @@ export async function createProposal(
       values = { newTime, newPlace: null };
     } else {
       const newPlace = parseOrFail(placeSchema, input.value);
-      if (newPlace === event.place) fail("same_value", "Esse já é o local do rolê.");
+      if (samePlace(newPlace, event.place)) fail("same_value", "Esse já é o local do rolê.");
       values = { newTime: null, newPlace };
     }
 
-    const [proposal] = await tx
-      .insert(proposals)
-      .values({ eventId, field: input.field, proposedBy: userId, ...values, createdAt: now })
-      .returning();
-    await notify(
-      tx,
-      attendees.filter((id) => id !== userId),
-      "proposal_opened",
-      { eventId, proposalId: proposal.id },
+    // Já existe proposta aberta com esse valor? Conta o voto a favor nela em vez de abrir outra.
+    const open = await tx
+      .select()
+      .from(proposals)
+      .where(and(eq(proposals.eventId, eventId), eq(proposals.field, input.field), eq(proposals.status, "open")));
+    const existing = open.find((p) =>
+      input.field === "time" ? toHHMM(p.newTime!) === values.newTime : samePlace(p.newPlace!, values.newPlace!),
     );
-    return proposal;
+
+    const proposal =
+      existing ??
+      (
+        await tx
+          .insert(proposals)
+          .values({ eventId, field: input.field, proposedBy: userId, ...values, createdAt: now })
+          .returning()
+      )[0];
+
+    // Quem propõe (ou repete uma proposta aberta) já vota a favor. Se tinha votado contra, vira a favor.
+    await tx
+      .insert(proposalVotes)
+      .values({ proposalId: proposal.id, userId, vote: "for", createdAt: now })
+      .onConflictDoUpdate({
+        target: [proposalVotes.proposalId, proposalVotes.userId],
+        set: { vote: "for", createdAt: now },
+      });
+
+    if (!existing) {
+      await notify(
+        tx,
+        attendees.filter((id) => id !== userId),
+        "proposal_opened",
+        { eventId, proposalId: proposal.id },
+      );
+    }
+    if (input.field === "time") await evaluateTimeProposals(tx, eventId, now);
+    // Relê: o voto pode ter acabado de decidir a proposta.
+    const [fresh] = await tx.select().from(proposals).where(eq(proposals.id, proposal.id));
+    return { ...fresh, merged: Boolean(existing) };
   });
+}
+
+/** Locais iguais ignorando maiúsculas e espaços extras. */
+function samePlace(a: string, b: string) {
+  const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+  return norm(a) === norm(b);
 }
 
 /**
@@ -123,30 +158,37 @@ export async function evaluateTimeProposals(tx: DbOrTx, eventId: string, now = n
 
   const [{ date }] = await tx.select({ date: events.date }).from(events).where(eq(events.id, eventId));
 
-  for (const p of open) {
+  const decided = open.map((p) => {
     const c = byId.get(p.id);
-    let outcome = decideTimeProposal(c?.votesFor ?? 0, c?.votesAgainst ?? 0, attendees.length);
+    const votesFor = c?.votesFor ?? 0;
+    let outcome = decideTimeProposal(votesFor, c?.votesAgainst ?? 0, attendees.length);
     // Um horário que passou enquanto a votação rolava não pode ser aplicado (o rolê viraria "passado").
     if (outcome === "accepted" && hasStarted(date, p.newTime!, now)) outcome = "rejected";
-    if (outcome === "accepted") {
-      await tx.update(events).set({ arrivalTime: p.newTime! }).where(eq(events.id, eventId));
-      await tx.update(proposals).set({ status: "accepted", resolvedAt: now }).where(eq(proposals.id, p.id));
-      // Aprovar um horário encerra as outras propostas de horário abertas.
-      await tx
-        .update(proposals)
-        .set({ status: "rejected", resolvedAt: now })
-        .where(
-          and(
-            eq(proposals.eventId, eventId),
-            eq(proposals.field, "time"),
-            eq(proposals.status, "open"),
-            ne(proposals.id, p.id),
-          ),
-        );
-      await notify(tx, attendees, "proposal_accepted", { eventId, proposalId: p.id });
-      return; // só um voto a favor por pessoa: no máximo uma proposta passa de 50%
-    }
-    if (outcome === "rejected") {
+    return { ...p, votesFor, outcome };
+  });
+
+  const winner = pickWinner(decided.filter((p) => p.outcome === "accepted"));
+  if (winner) {
+    await tx.update(events).set({ arrivalTime: winner.newTime! }).where(eq(events.id, eventId));
+    await tx.update(proposals).set({ status: "accepted", resolvedAt: now }).where(eq(proposals.id, winner.id));
+    // Aprovar um horário encerra as outras propostas de horário abertas.
+    await tx
+      .update(proposals)
+      .set({ status: "rejected", resolvedAt: now })
+      .where(
+        and(
+          eq(proposals.eventId, eventId),
+          eq(proposals.field, "time"),
+          eq(proposals.status, "open"),
+          ne(proposals.id, winner.id),
+        ),
+      );
+    await notify(tx, attendees, "proposal_accepted", { eventId, proposalId: winner.id });
+    return;
+  }
+
+  for (const p of decided) {
+    if (p.outcome === "rejected") {
       await tx.update(proposals).set({ status: "rejected", resolvedAt: now }).where(eq(proposals.id, p.id));
       await notify(tx, attendees, "proposal_rejected", { eventId, proposalId: p.id });
     }
@@ -172,30 +214,7 @@ export async function voteOnTimeProposal(
         .delete(proposalVotes)
         .where(and(eq(proposalVotes.proposalId, proposalId), eq(proposalVotes.userId, userId)));
     } else {
-      if (vote === "for") {
-        // Voto a favor é exclusivo: retira o "a favor" da pessoa nas outras propostas
-        // de horário abertas deste rolê (o voto some, não vira "contra").
-        const others = tx
-          .select({ id: proposals.id })
-          .from(proposals)
-          .where(
-            and(
-              eq(proposals.eventId, event.id),
-              eq(proposals.field, "time"),
-              eq(proposals.status, "open"),
-              ne(proposals.id, proposalId),
-            ),
-          );
-        await tx
-          .delete(proposalVotes)
-          .where(
-            and(
-              eq(proposalVotes.userId, userId),
-              eq(proposalVotes.vote, "for"),
-              inArray(proposalVotes.proposalId, others),
-            ),
-          );
-      }
+      // Um voto por pessoa e proposta (chave primária): trocar de a favor para contra substitui o anterior.
       await tx
         .insert(proposalVotes)
         .values({ proposalId, userId, vote, createdAt: now })

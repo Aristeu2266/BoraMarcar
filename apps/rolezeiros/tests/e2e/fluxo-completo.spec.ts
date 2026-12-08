@@ -3,7 +3,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 /*
  * Fluxo principal de ponta a ponta, como os amigos vão usar:
  * cadastro → aprovação pelo admin → calendário → rolê → presença →
- * proposta de horário com votação → aviso → chat.
+ * proposta de horário com votação → aviso → chat. O login errado não apaga os campos.
  */
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "adminlocal123";
@@ -57,6 +57,13 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await expect(anaPage).toHaveURL(/aguardando/);
   });
 
+  await test.step("login errado mostra o erro sem apagar os campos", async () => {
+    await login(adminPage, "admin", "senha-errada");
+    await expect(adminPage.getByRole("alert")).toBeVisible();
+    await expect(adminPage.getByLabel("Usuário")).toHaveValue("admin");
+    await expect(adminPage.getByLabel("Senha")).toHaveValue("senha-errada");
+  });
+
   await test.step("admin aprova as duas contas", async () => {
     await login(adminPage, "admin", ADMIN_PASSWORD);
     await expect(adminPage).toHaveURL(/admin/);
@@ -95,7 +102,8 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await biaPage.getByLabel("Novo horário de chegada").fill("20:00");
     await biaPage.getByRole("button", { name: "Abrir proposta" }).click();
     await expect(biaPage.getByText("Chegar às 20h")).toBeVisible();
-    await biaPage.getByRole("button", { name: /A favor/ }).click();
+    // Quem propõe já entra votando a favor.
+    await expect(biaPage.getByRole("button", { name: /A favor/ })).toHaveAttribute("aria-pressed", "true");
     await expect(biaPage.getByText("Precisa de 2 de 2 para decidir.")).toBeVisible();
   });
 

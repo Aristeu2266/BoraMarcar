@@ -1,14 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
 import { createEventAction } from "@/app/actions/events";
 import { FormError } from "@/components/form-status";
 import { SubmitButton } from "@/components/submit-button";
+import { useFormAction } from "@/hooks/use-form-action";
 
 export function NewEventForm({ defaultDate, today }: { defaultDate: string; today: string }) {
-  const [state, action] = useActionState(createEventAction, undefined);
+  const { state, pending, formProps } = useFormAction(createEventAction);
   return (
-    <form action={action} className="card space-y-4">
+    <form {...formProps} className="card space-y-4">
       <div>
         <label className="label" htmlFor="title">Nome do rolê</label>
         <input id="title" name="title" className="input" maxLength={80} placeholder="Ex.: Churrasco na laje" required />
@@ -33,7 +33,7 @@ export function NewEventForm({ defaultDate, today }: { defaultDate: string; toda
       </div>
       <p className="text-xs text-muted">A data não muda depois. Horário e local podem mudar por votação de quem vai.</p>
       <FormError message={state?.error} />
-      <SubmitButton className="btn-primary w-full" pendingText="Criando…">Criar rolê</SubmitButton>
+      <SubmitButton pending={pending} className="btn-primary w-full" pendingText="Criando…">Criar rolê</SubmitButton>
     </form>
   );
 }

@@ -1,6 +1,6 @@
 # ADR-008: Regras de votação no servidor, com trava e expiração na leitura
 
-**Status:** aceita
+**Status:** aceita, com a regra do voto a favor exclusivo substituída pela [ADR-017](017-voto-de-quem-propoe-e-propostas-repetidas.md)
 
 ## Contexto
 Propostas de horário são decididas por maioria dos presentes; o voto a favor é exclusivo; propostas
@@ -18,7 +18,7 @@ expiram no início do rolê; alguém saindo muda o denominador da maioria.
   Um teste dispara 5 votos simultâneos e confere que o horário muda uma vez e cada pessoa recebe um aviso.
 - **Recontagem:** `evaluateTimeProposals` roda depois de cada voto e de cada saída do rolê, sobre os
   presentes atuais. A regra de maioria em si é uma função pura (`decideTimeProposal`).
-- **Voto a favor exclusivo:** ao gravar um "a favor", a mesma transação apaga o "a favor" da pessoa
+- **Voto a favor exclusivo** (substituído pela ADR-017, hoje o voto a favor vale em várias propostas): ao gravar um "a favor", a mesma transação apaga o "a favor" da pessoa
   nas outras propostas de horário abertas do rolê. O voto some; não vira "contra".
 
 ## Consequências

@@ -1,18 +1,19 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { updateProfileAction } from "@/app/actions/profile";
 import { Avatar } from "@/components/avatar";
 import { FormError, FormOk } from "@/components/form-status";
 import { SubmitButton } from "@/components/submit-button";
+import { useFormAction } from "@/hooks/use-form-action";
 import { AVATAR_COLORS } from "@/lib/avatar";
 
 export function ProfileForm({ displayName, avatarColor }: { displayName: string; avatarColor: string }) {
-  const [state, action] = useActionState(updateProfileAction, undefined);
+  const { state, pending, formProps } = useFormAction(updateProfileAction);
   const [name, setName] = useState(displayName);
   const [color, setColor] = useState(avatarColor);
   return (
-    <form action={action} className="space-y-4">
+    <form {...formProps} className="space-y-4">
       <div className="flex justify-center py-2">
         <Avatar name={name || "?"} color={color} size="lg" />
       </div>
@@ -39,7 +40,7 @@ export function ProfileForm({ displayName, avatarColor }: { displayName: string;
       </fieldset>
       <FormError message={state?.error} />
       <FormOk message={state?.message} />
-      <SubmitButton className="btn-primary w-full">Salvar perfil</SubmitButton>
+      <SubmitButton pending={pending} className="btn-primary w-full">Salvar perfil</SubmitButton>
     </form>
   );
 }
