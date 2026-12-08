@@ -65,12 +65,15 @@ e preencha `BACKUP_REMOTE` no `.env` (ex.: `s3:arist-backups/rolezeiros`).
 Restaurar: `./scripts/restore.sh backups/rolezeiros-AAAAMMDD-HHMMSS.sql.gz`.
 
 ## 5. Atualizar
+Automático: todo commit que entra na `main` e passa no CI vai para o ar sozinho
+([ADR-016](adr/016-deploy-automatico.md)). Configuração única na seção 7.
+
+Na mão, no servidor (ex.: se o GitHub Actions estiver fora do ar):
 ```sh
 cd /opt/arist.eu
-git pull
-docker compose up -d --build   # migrações novas rodam sozinhas no start
-docker image prune -f
+./scripts/deploy.sh "$(git ls-remote origin refs/heads/main | cut -f1)"
 ```
+O script faz o `git pull` só por fast-forward, `docker compose up -d --build --wait` e limpa imagens velhas.
 
 ## 6. Checklist de segurança
 - [ ] `.env` com senhas fortes e permissão `chmod 600 .env`.
@@ -79,3 +82,37 @@ docker image prune -f
 - [ ] Postgres sem porta exposta (o Compose não publica a 5432).
 - [ ] Backup remoto testado com uma restauração de verdade.
 - [ ] Senha do admin trocada depois do primeiro login.
+- [ ] Chave do deploy automático presa ao `scripts/deploy.sh` no `authorized_keys` (seção 7).
+
+## 7. Deploy automático (configuração única)
+O workflow `.github/workflows/deploy.yml` entra por SSH com uma chave que só pode rodar `scripts/deploy.sh`.
+
+**No servidor** (SSH como `ubuntu`):
+```sh
+# 1. Gera um par de chaves só para o deploy (sem senha, porque o GitHub vai usar sozinho)
+ssh-keygen -t ed25519 -N "" -C "github-actions-deploy" -f ~/deploy_actions
+
+# 2. Autoriza a chave, mas presa ao script: sem shell, sem túnel, sem nada além do deploy
+echo "restrict,command=\"/opt/arist.eu/scripts/deploy.sh\" $(cat ~/deploy_actions.pub)" >> ~/.ssh/authorized_keys
+
+# 3. Mostra o que vai para os secrets do GitHub
+cat ~/deploy_actions                                                    # DEPLOY_SSH_KEY (chave privada inteira)
+echo "$(curl -4s https://checkip.amazonaws.com) $(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"   # DEPLOY_KNOWN_HOSTS
+
+# 4. Depois de colar no GitHub, apaga a cópia da chave privada do servidor
+rm ~/deploy_actions ~/deploy_actions.pub
+```
+
+**No GitHub**, em Settings > Secrets and variables > Actions > New repository secret:
+| Secret | Valor |
+| --- | --- |
+| `DEPLOY_HOST` | IP estático do servidor |
+| `DEPLOY_SSH_KEY` | saída do `cat ~/deploy_actions` (de `-----BEGIN` até `END-----`) |
+| `DEPLOY_KNOWN_HOSTS` | linha `IP ssh-ed25519 AAAA...` do passo 3 |
+
+Teste em Actions > Deploy > Run workflow. O servidor precisa estar na branch `main`, sem arquivos versionados
+editados, e com o `git fetch` funcionando sem senha (a deploy key de leitura do GitHub já resolve).
+
+**Proteção da main** (Settings > Rules > Rulesets > New branch ruleset), alvo `main`:
+exigir pull request, exigir os checks `Rolezeiros (lint, tipos, testes, build, e2e)` e `Imagem Docker e Compose`,
+bloquear force push e exclusão. Em repositório privado isso exige GitHub Pro ou repositório público.
