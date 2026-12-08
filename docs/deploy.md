@@ -30,7 +30,7 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ## 3. Subir
 ```sh
 sudo mkdir -p /opt/arist.eu && sudo chown $USER /opt/arist.eu
-git clone https://github.com/Aristeu2266/arist.eu /opt/arist.eu
+git clone https://github.com/Aristeu2266/BoraMarcar /opt/arist.eu
 cd /opt/arist.eu
 cp .env.example .env
 nano .env

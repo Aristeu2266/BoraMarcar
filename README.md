@@ -1,6 +1,13 @@
-# arist.eu
+# BoraMarcar
 
-Sandbox pessoal. Cada projeto vive num caminho do domínio, atrás de um único Caddy.
+App para combinar rolês com os amigos, sem enquete perdida no grupo: cada um marca os dias em que
+está livre, alguém cria o rolê e as mudanças de data, horário e local são propostas e combinadas ali mesmo.
+Está no ar em [arist.eu/boramarcar](https://arist.eu/boramarcar) (fechado para o grupo de amigos).
+
+Este repositório também tem, por enquanto, a "infra" do domínio arist.eu: o Caddy que recebe todo o
+tráfego, a página da raiz e o Docker Compose que sobe tudo. Quando houver um segundo projeto no
+domínio, essa parte vai para um repositório `arist.eu` próprio, e aqui fica só o app
+(veja a [ADR-021](docs/adr/021-renomear-para-boramarcar.md)).
 
 | Caminho | Projeto | Pasta |
 | --- | --- | --- |
