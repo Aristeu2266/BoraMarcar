@@ -20,3 +20,4 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [013](013-migracoes-no-start.md) | Migrações versionadas aplicadas no start | aceita |
 | [014](014-estrategia-de-testes.md) | Testes de domínio contra Postgres real + e2e | aceita |
 | [015](015-repositorio-unico.md) | Repositório único com pastas, sem workspaces | aceita |
+| [016](016-deploy-automatico.md) | Main protegida e deploy automático por SSH depois do CI | aceita |

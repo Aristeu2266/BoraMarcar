@@ -1,0 +1,56 @@
+name: Deploy
+
+# Tudo que entra na main vai para o ar, mas só depois do CI passar nesse mesmo commit.
+# Decisão e alternativas: docs/adr/016-deploy-automatico.md. Configuração: docs/deploy.md.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # Botão "Run workflow" para refazer o deploy da main na mão (ex.: depois de mexer no .env).
+  workflow_dispatch:
+
+# Um deploy por vez e nenhum é cancelado no meio de um docker compose.
+concurrency:
+  group: deploy-producao
+  cancel-in-progress: false
+
+# O job não usa o GITHUB_TOKEN para nada.
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy em produção
+    # workflow_run: só CI verde de um push na main (PR de fork com branch "main" não conta).
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push')
+      || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Prepara a chave SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          # Impressão digital do servidor fixada no secret: sem "confiar na primeira conexão".
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Atualiza o servidor
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          # O commit que o CI aprovou, não o que estiver na ponta da main agora.
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        # A chave só pode rodar scripts/deploy.sh; o SHA vai como "comando" e o script valida.
+        run: >-
+          ssh -i ~/.ssh/deploy
+          -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20
+          ubuntu@"$DEPLOY_HOST" "$SHA"
+
+      - name: Confere o site no ar
+        run: curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null https://arist.eu/rolezeiros/entrar
