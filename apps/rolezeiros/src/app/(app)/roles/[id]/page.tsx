@@ -29,7 +29,7 @@ export default async function EventPage({ params }: Params) {
   const n = event.attendees.length;
 
   return (
-    <div className="space-y-5">
+    <div className="page-narrow space-y-5">
       <section className="space-y-3">
         {event.started && (
           <p className="rounded-xl bg-surface-2 px-3 py-2 text-sm text-muted">

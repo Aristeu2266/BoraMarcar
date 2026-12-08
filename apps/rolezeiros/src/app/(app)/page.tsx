@@ -31,8 +31,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   }
 
   return (
-    <div className="space-y-6">
-      <div>
+    <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-x-8 lg:gap-y-6 lg:space-y-0">
+      <div className="lg:col-span-2">
         <h1 className="text-2xl font-black tracking-tight">E aí, {user.displayName.split(" ")[0]}! 👋</h1>
         <p className="text-sm text-muted">Toque num dia para marcar que está livre e ver quem mais pode.</p>
       </div>

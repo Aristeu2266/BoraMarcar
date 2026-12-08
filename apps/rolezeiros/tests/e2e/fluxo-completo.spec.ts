@@ -79,6 +79,19 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await expect(anaPage).toHaveURL(/rolezeiros\/?$/);
     await dismissNotices(anaPage);
 
+    // Marca hoje como livre pelo modal do dia e segue para "Marcar rolê" num dia futuro.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+    await anaPage.locator(`[data-day="${today}"]`).click();
+    const modal = anaPage.getByRole("dialog");
+    await modal.getByRole("button", { name: "Estou livre" }).click();
+    await modal.getByRole("radio", { name: "A partir das" }).click();
+    await modal.getByLabel("Horário a partir do qual está livre").fill("23:30");
+    await modal.getByRole("button", { name: "Confirmar" }).click();
+    await expect(modal.getByText("(você)")).toBeVisible();
+    await expect(modal.getByText("a partir das 23h30")).toBeVisible();
+    await expect(modal.getByRole("button", { name: "Mudar horário" })).toBeVisible();
+    await modal.getByRole("button", { name: "Fechar" }).click();
+
     const date = futureDate();
     await anaPage.goto(`roles/novo?data=${date}`);
     await anaPage.getByLabel("Nome do rolê").fill(`Churras ${suffix}`);

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { clearAvailabilityAction, setAvailabilityAction } from "@/app/actions/availability";
 import { Avatar } from "@/components/avatar";
 import { FormError } from "@/components/form-status";
@@ -32,7 +32,7 @@ function heatClass(count: number, max: number) {
   return "bg-heat-1";
 }
 
-/** Calendário mensal feito à mão em CSS Grid (docs/adr/006): número de livres por dia, toque mostra os nomes. */
+/** Calendário mensal feito à mão em CSS Grid (docs/adr/006): número de livres por dia, toque abre o modal do dia. */
 export function Calendar(props: CalendarProps) {
   const { month, prevMonth, nextMonth, today, weeks, viewerId, availability, events, memberCount } = props;
   const [selected, setSelected] = useState<string | null>(null);
@@ -66,16 +66,17 @@ export function Calendar(props: CalendarProps) {
             <button
               key={day}
               type="button"
+              data-day={day}
               onClick={() => setSelected(isSelected ? null : day)}
               aria-pressed={isSelected}
               aria-label={`${formatLongDate(day)}: ${people.length} livre(s)${dayEvents.length ? `, ${dayEvents.length} rolê(s)` : ""}`}
               className={[
-                "relative flex aspect-square flex-col items-center justify-center rounded-xl text-sm transition",
+                "relative flex aspect-square flex-col items-center justify-center rounded-xl text-sm transition lg:aspect-[5/4] lg:text-base",
                 inMonth ? "" : "opacity-35",
                 past ? "opacity-45" : "",
                 heatClass(people.length, memberCount) || "bg-surface-2/60",
                 isSelected ? "ring-2 ring-accent ring-offset-2 ring-offset-surface" : "",
-                day === today ? "font-black underline decoration-2 underline-offset-4" : "font-medium",
+                day === today ? "font-black outline-2 -outline-offset-2 outline-text/70" : "font-medium",
               ].join(" ")}
             >
               <span className="leading-none">{Number(day.slice(8))}</span>
@@ -95,7 +96,7 @@ export function Calendar(props: CalendarProps) {
       </p>
 
       {selected && (
-        <DayPanel
+        <DayModal
           key={selected}
           day={selected}
           today={today}
@@ -109,7 +110,11 @@ export function Calendar(props: CalendarProps) {
   );
 }
 
-function DayPanel({
+/**
+ * Modal do dia: quem está livre e os botões "Estou livre" e "Marcar rolê".
+ * Usa <dialog> nativo (foco preso, Esc fecha, fundo escurecido) como o pop-up de avisos.
+ */
+function DayModal({
   day,
   today,
   viewerId,
@@ -124,98 +129,150 @@ function DayPanel({
   events: { id: string; title: string; arrivalTime: string }[];
   onClose: () => void;
 }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const mine = people.find((p) => p.userId === viewerId);
+  const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<"all" | "from">(mine?.availableFrom ? "from" : "all");
   const [from, setFrom] = useState(mine?.availableFrom ?? "18:00");
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   const past = day < today;
 
+  useEffect(() => {
+    dialogRef.current?.showModal();
+  }, []);
+
   function save() {
     startTransition(async () => {
       const result = await setAvailabilityAction(day, mode === "all" ? null : from);
       setError(result?.error);
+      if (!result?.error) setEditing(false);
     });
   }
   function clear() {
     startTransition(async () => {
       const result = await clearAvailabilityAction(day);
       setError(result?.error);
+      if (!result?.error) setEditing(false);
     });
   }
 
   return (
-    <div className="mt-4 rounded-2xl border border-border bg-bg p-4" aria-live="polite">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="font-bold">{formatLongDate(day)}</h3>
-        <button onClick={onClose} className="btn-ghost btn-sm -mr-2 -mt-1" aria-label="Fechar">✕</button>
-      </div>
-
-      {events.length > 0 && (
-        <ul className="mt-2 space-y-1">
-          {events.map((e) => (
-            <li key={e.id}>
-              <Link href={`/roles/${e.id}`} className="text-sm font-semibold text-accent hover:underline">
-                🎉 {e.title} · {formatTime(e.arrivalTime)}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <h4 className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">
-        {people.length === 0 ? "Ninguém marcou ainda" : `${people.length} livre${people.length > 1 ? "s" : ""}`}
-      </h4>
-      <ul className="mt-2 space-y-2">
-        {people.map((p) => (
-          <li key={p.userId} className="flex items-center gap-2 text-sm">
-            <Avatar name={p.displayName} color={p.avatarColor} size="xs" />
-            <span className="font-medium">{p.displayName}</span>
-            <span className="text-muted">{p.availableFrom ? `a partir das ${formatTime(p.availableFrom)}` : "o dia todo"}</span>
-          </li>
-        ))}
-      </ul>
-
-      {!past && (
-        <div className="mt-4 space-y-3 border-t border-border pt-4">
-          <p className="text-sm font-semibold">{mine ? "Você está livre nesse dia" : "Está livre nesse dia?"}</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-2 text-sm">
-              <input type="radio" name="mode" checked={mode === "all"} onChange={() => setMode("all")} className="accent-[var(--accent)]" />
-              O dia todo
-            </label>
-            <label className="inline-flex items-center gap-2 text-sm">
-              <input type="radio" name="mode" checked={mode === "from"} onChange={() => setMode("from")} className="accent-[var(--accent)]" />
-              A partir das
-            </label>
-            <input
-              type="time"
-              value={from}
-              onChange={(e) => {
-                setFrom(e.target.value);
-                setMode("from");
-              }}
-              className="input w-28"
-              aria-label="Horário a partir do qual está livre"
-            />
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      onClick={(e) => {
+        // Clique no fundo escurecido (fora do conteúdo) fecha.
+        if (e.target === dialogRef.current) dialogRef.current.close();
+      }}
+      aria-labelledby="day-modal-title"
+      className="m-auto w-[min(92vw,28rem)] rounded-3xl border border-border bg-surface p-0 text-text shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm"
+    >
+      <div className="flex max-h-[85dvh] flex-col">
+        <header className="flex items-start justify-between gap-2 border-b border-border px-5 pb-3 pt-5">
+          <div>
+            <h2 id="day-modal-title" className="text-xl font-black tracking-tight">{formatLongDate(day)}</h2>
+            <p className="text-sm text-muted">
+              {people.length === 0 ? "Ninguém marcou ainda" : `${people.length} ${people.length > 1 ? "pessoas livres" : "pessoa livre"}`}
+            </p>
           </div>
-          <FormError message={error} />
-          <div className="flex flex-wrap gap-2">
-            <button onClick={save} disabled={pending} className="btn-primary flex-1">
-              {mine ? "Atualizar" : "Estou livre"}
-            </button>
-            {mine && (
-              <button onClick={clear} disabled={pending} className="btn-secondary">
-                Desmarcar
-              </button>
-            )}
-          </div>
-          <Link href={`/roles/novo?data=${day}`} className="btn-ghost btn-sm w-full">
-            + Criar um rolê nesse dia
-          </Link>
+          <button onClick={() => dialogRef.current?.close()} className="btn-ghost btn-sm -mr-2 -mt-1 text-base" aria-label="Fechar">
+            ✕
+          </button>
+        </header>
+
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          {events.length > 0 && (
+            <ul className="space-y-2">
+              {events.map((e) => (
+                <li key={e.id}>
+                  <Link
+                    href={`/roles/${e.id}`}
+                    className="flex items-center gap-2 rounded-xl bg-accent-soft px-3 py-2 text-sm font-semibold text-accent-strong hover:underline"
+                  >
+                    <span className="text-lg leading-none" aria-hidden>🎉</span> {e.title} · {formatTime(e.arrivalTime)}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {people.length > 0 ? (
+            <ul className="space-y-3">
+              {people.map((p) => (
+                <li key={p.userId} className="flex items-center gap-3">
+                  <Avatar name={p.displayName} color={p.avatarColor} size="md" />
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">
+                      {p.displayName}
+                      {p.userId === viewerId && <span className="font-normal text-muted"> (você)</span>}
+                    </p>
+                    <p className="text-sm text-muted">{p.availableFrom ? `a partir das ${formatTime(p.availableFrom)}` : "o dia todo"}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="py-4 text-center text-sm text-muted">Seja a primeira pessoa a marcar esse dia.</p>
+          )}
         </div>
-      )}
-    </div>
+
+        <footer className="space-y-3 border-t border-border px-5 pb-5 pt-4">
+          {past ? (
+            <p className="text-center text-sm text-muted">Esse dia já passou.</p>
+          ) : editing ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1" role="radiogroup" aria-label="Quando você está livre">
+                {(["all", "from"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === m}
+                    onClick={() => setMode(m)}
+                    className={`btn-sm rounded-lg font-semibold ${mode === m ? "bg-surface text-text shadow-sm" : "text-muted"}`}
+                  >
+                    {m === "all" ? "O dia todo" : "A partir das"}
+                  </button>
+                ))}
+              </div>
+              {mode === "from" && (
+                <input
+                  type="time"
+                  value={from}
+                  onChange={(e) => setFrom(e.target.value)}
+                  className="input"
+                  aria-label="Horário a partir do qual está livre"
+                />
+              )}
+              <FormError message={error} />
+              <div className="flex gap-2">
+                <button onClick={save} disabled={pending} className="btn-primary flex-1">
+                  {pending ? "Salvando…" : "Confirmar"}
+                </button>
+                {mine && (
+                  <button onClick={clear} disabled={pending} className="btn-danger">
+                    Desmarcar
+                  </button>
+                )}
+                <button onClick={() => setEditing(false)} disabled={pending} className="btn-ghost">
+                  Voltar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => setEditing(true)} className={mine ? "btn-secondary" : "btn-primary"}>
+                {mine ? "Mudar horário" : "Estou livre"}
+              </button>
+              <Link href={`/roles/novo?data=${day}`} className="btn-secondary">
+                Marcar rolê
+              </Link>
+            </div>
+          )}
+        </footer>
+      </div>
+    </dialog>
   );
 }
 

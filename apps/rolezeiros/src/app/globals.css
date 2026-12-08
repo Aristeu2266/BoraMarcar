@@ -134,6 +134,9 @@ body {
 @utility label {
   @apply mb-1 block text-sm font-medium text-text;
 }
+@utility page-narrow {
+  @apply mx-auto w-full max-w-2xl;
+}
 @utility chip {
   @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
 }
