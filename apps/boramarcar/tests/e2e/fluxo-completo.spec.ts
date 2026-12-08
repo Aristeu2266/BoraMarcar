@@ -1,0 +1,167 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+/*
+ * Fluxo principal de ponta a ponta, como os amigos vão usar:
+ * cadastro → aprovação pelo admin → calendário → rolê → presença →
+ * proposta de horário com votação → aviso → chat. O login errado não apaga os campos.
+ */
+
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "adminlocal123";
+const suffix = Date.now().toString(36).slice(-5);
+const ana = { username: `ana_${suffix}`, name: `Ana ${suffix}`, password: "senhadaana1" };
+const bia = { username: `bia_${suffix}`, name: `Bia ${suffix}`, password: "senhadabia1" };
+
+async function newPage(browser: Browser) {
+  const context = await browser.newContext();
+  return context.newPage();
+}
+
+async function signUp(page: Page, user: typeof ana) {
+  await page.goto("cadastro");
+  await page.getByLabel("Como te chamam").fill(user.name);
+  await page.getByLabel("Usuário").fill(user.username);
+  await page.getByLabel("Senha", { exact: true }).fill(user.password);
+  await page.getByLabel("Repita a senha").fill(user.password);
+  await page.getByRole("button", { name: "Criar conta" }).click();
+  await expect(page.getByText("está esperando o admin aprovar")).toBeVisible();
+}
+
+async function login(page: Page, username: string, password: string) {
+  await page.goto("entrar");
+  await page.getByLabel("Usuário").fill(username);
+  await page.getByLabel("Senha").fill(password);
+  await page.getByRole("button", { name: "Entrar" }).click();
+}
+
+async function dismissNotices(page: Page) {
+  const ok = page.getByRole("button", { name: "Ok, entendi" });
+  if (await ok.isVisible().catch(() => false)) await ok.click();
+}
+
+/** Uma data daqui a 10 dias, no formato do input (YYYY-MM-DD). */
+function futureDate() {
+  const d = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
+}
+
+test("do cadastro ao rolê votado", async ({ browser }) => {
+  const anaPage = await newPage(browser);
+  const biaPage = await newPage(browser);
+  const adminPage = await newPage(browser);
+
+  await test.step("cadastro deixa a conta pendente", async () => {
+    await signUp(anaPage, ana);
+    await signUp(biaPage, bia);
+    // Pendente não acessa o app.
+    await anaPage.goto("");
+    await expect(anaPage).toHaveURL(/aguardando/);
+  });
+
+  await test.step("login errado mostra o erro sem apagar os campos", async () => {
+    await login(adminPage, "admin", "senha-errada");
+    await expect(adminPage.getByRole("alert")).toBeVisible();
+    await expect(adminPage.getByLabel("Usuário")).toHaveValue("admin");
+    await expect(adminPage.getByLabel("Senha")).toHaveValue("senha-errada");
+  });
+
+  await test.step("admin aprova as duas contas", async () => {
+    await login(adminPage, "admin", ADMIN_PASSWORD);
+    await expect(adminPage).toHaveURL(/admin/);
+    for (const user of [ana, bia]) {
+      const row = adminPage.getByRole("listitem").filter({ hasText: `@${user.username}` });
+      await row.getByRole("button", { name: "Aprovar" }).click();
+      await expect(adminPage.getByRole("listitem").filter({ hasText: `@${user.username}` }).getByRole("button", { name: "Desativar" })).toBeVisible();
+    }
+  });
+
+  await test.step("Ana marca que está livre e cria um rolê", async () => {
+    await anaPage.goto("aguardando");
+    await expect(anaPage).toHaveURL(/boramarcar\/?$/);
+    await dismissNotices(anaPage);
+
+    // Marca hoje como livre pelo modal do dia e segue para "Marcar rolê" num dia futuro.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+    await anaPage.locator(`[data-day="${today}"]`).click();
+    const modal = anaPage.getByRole("dialog");
+    await modal.getByRole("button", { name: "Estou livre" }).click();
+    await modal.getByRole("radio", { name: "A partir das" }).click();
+    await modal.getByLabel("Horário a partir do qual está livre").fill("23:30");
+    await modal.getByRole("button", { name: "Confirmar" }).click();
+    await expect(modal.getByRole("listitem").filter({ hasText: "(você)" })).toContainText("a partir das 23h30");
+    await expect(modal.getByRole("button", { name: "Mudar horário" })).toBeVisible();
+    await modal.getByRole("button", { name: "Fechar" }).click();
+
+    const date = futureDate();
+    await anaPage.goto(`roles/novo?data=${date}`);
+    await anaPage.getByLabel("Nome do rolê").fill(`Churras ${suffix}`);
+    await anaPage.getByLabel("Chegada").fill("18:00");
+    await anaPage.getByLabel("Local").fill("Casa da Ana");
+    await anaPage.getByRole("button", { name: "Criar rolê" }).click();
+    await expect(anaPage.getByRole("heading", { name: `Churras ${suffix}` })).toBeVisible();
+    await expect(anaPage.getByLabel("criador")).toBeVisible();
+  });
+
+  const eventUrl = anaPage.url();
+
+  await test.step("tema abre escuro e muda no perfil", async () => {
+    await expect(anaPage.locator("html")).toHaveAttribute("data-theme", "dark");
+    await anaPage.goto("perfil");
+    await dismissNotices(anaPage);
+    await anaPage.getByRole("radio", { name: /Claro/ }).click();
+    await expect(anaPage.locator("html")).toHaveAttribute("data-theme", "light");
+    await anaPage.goto(eventUrl);
+    await expect(anaPage.locator("html")).toHaveAttribute("data-theme", "light");
+  });
+
+  await test.step("Bia vê o rolê na home, entra e propõe outro horário", async () => {
+    await biaPage.goto("");
+    await dismissNotices(biaPage);
+    await biaPage.getByRole("link", { name: new RegExp(`Churras ${suffix}`) }).first().click();
+    await biaPage.getByRole("button", { name: /Eu vou/ }).click();
+    await expect(biaPage.getByText("2 confirmados")).toBeVisible();
+    // Tempo real: a Ana, parada na tela do rolê, vê a Bia entrar sem recarregar.
+    await expect(anaPage.getByText("2 confirmados")).toBeVisible();
+
+    await biaPage.getByRole("button", { name: /Chegada às 18h/ }).click();
+    await biaPage.getByLabel("Novo horário de chegada").fill("20:00");
+    await biaPage.getByRole("button", { name: "Propor" }).click();
+    await expect(biaPage.getByText("Chegar às 20h")).toBeVisible();
+    // Quem propõe já entra votando a favor.
+    await expect(biaPage.getByRole("button", { name: /A favor/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(biaPage.getByText("Precisa de 2 de 2 para decidir.")).toBeVisible();
+  });
+
+  await test.step("Ana recebe o aviso na hora, vota a favor e o horário muda", async () => {
+    // Sem recarregar: o pop-up abre e a proposta aparece na tela do rolê.
+    await expect(anaPage.getByText(/propôs mudar o horário para 20h/)).toBeVisible();
+    await anaPage.getByRole("button", { name: "Ok, entendi" }).click();
+    await expect(anaPage.getByText("Chegar às 20h")).toBeVisible();
+    await anaPage.getByRole("button", { name: /A favor/ }).click();
+    await expect(anaPage.getByText("Chegada às 20h")).toBeVisible();
+    await expect(biaPage.getByText("Chegada às 20h")).toBeVisible(); // a Bia vê a mudança sem recarregar
+  });
+
+  await test.step("chat entre as duas", async () => {
+    // O aviso de "mudança aprovada" abre na hora para a Ana também.
+    await expect(anaPage.getByText(/Mudança aprovada/)).toBeVisible();
+    await anaPage.getByRole("button", { name: "Ok, entendi" }).click();
+    await anaPage.getByLabel("Mensagem").fill("Fechado, 20h então!");
+    await anaPage.getByRole("button", { name: "Enviar" }).click();
+    // Chega na hora para a Bia, que está com a tela aberta (a consulta de garantia é de 30 s).
+    await expect(biaPage.getByText("Fechado, 20h então!")).toBeVisible({ timeout: 5_000 });
+  });
+
+  await test.step("criador sai e a coroa passa para a Bia", async () => {
+    await anaPage.getByRole("button", { name: "Desmarcar presença" }).click();
+    await expect(anaPage.getByText("1 confirmado")).toBeVisible();
+    await biaPage.reload();
+    await expect(biaPage.getByText(/Agora você é quem manda/)).toBeVisible();
+  });
+});
+
+test("rotas do app exigem login", async ({ page }) => {
+  await page.goto("roles/novo");
+  await expect(page).toHaveURL(/entrar/);
+  const res = await page.request.get("api/avisos");
+  expect(res.status()).toBe(401);
+});

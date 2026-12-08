@@ -1,6 +1,6 @@
-# Regras de negócio do Rolezeiros
+# Regras de negócio do BoraMarcar
 
-Resumo das regras implementadas em `apps/rolezeiros/src/domain/`, todas validadas no servidor e cobertas por testes.
+Resumo das regras implementadas em `apps/boramarcar/src/domain/`, todas validadas no servidor e cobertas por testes.
 
 ## Contas
 - Cadastro com usuário (3 a 24 caracteres, minúsculo), nome de exibição e senha (mínimo 8). Sem e-mail.

@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Restaura um backup: ./scripts/restore.sh backups/rolezeiros-AAAAMMDD-HHMMSS.sql.gz
+# Restaura um backup: ./scripts/restore.sh backups/boramarcar-AAAAMMDD-HHMMSS.sql.gz
 # ATENÇÃO: substitui os dados atuais do banco.
 set -eu
 [ $# -eq 1 ] || { echo "uso: $0 <arquivo.sql.gz>"; exit 1; }

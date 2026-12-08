@@ -16,7 +16,7 @@ guardar no banco.
 | **Cookie** (escolhida) | Só no navegador e o servidor lê na hora de montar o HTML, então a página já chega no tema certo | Mais um cookie (pequeno, não sensível) |
 
 ## Decisão
-- Cookie `tema` com `dark`, `light` ou `system` (padrão `dark` quando não existe), `path=/rolezeiros`,
+- Cookie `tema` com `dark`, `light` ou `system` (padrão `dark` quando não existe), `path=/boramarcar`,
   validade de 1 ano, gravado pelo navegador (`document.cookie`).
 - O layout raiz lê o cookie e põe `data-theme` no `<html>`; `generateViewport` ajusta a cor da barra
   do navegador no celular. No CSS, `:root` é o claro, `[data-theme="dark"]` é o escuro e

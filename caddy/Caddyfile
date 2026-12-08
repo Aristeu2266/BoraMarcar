@@ -7,20 +7,28 @@
 		X-Content-Type-Options nosniff
 	}
 
-	# Tempo real do Rolezeiros (Server-Sent Events, docs/adr/020): sem compressão, que
-	# seguraria as mensagens num buffer. Vem antes do handle geral do Rolezeiros.
-	@rolezeiros_ao_vivo path /rolezeiros/api/ao-vivo
-	handle @rolezeiros_ao_vivo {
-		reverse_proxy rolezeiros:3000 {
+	# Tempo real do BoraMarcar (Server-Sent Events, docs/adr/020): sem compressão, que
+	# seguraria as mensagens num buffer. Vem antes do handle geral do BoraMarcar.
+	@boramarcar_ao_vivo path /boramarcar/api/ao-vivo
+	handle @boramarcar_ao_vivo {
+		reverse_proxy boramarcar:3000 {
 			flush_interval -1
 		}
 	}
 
-	# Rolezeiros: o Next usa basePath /rolezeiros, então o caminho passa inteiro.
-	@rolezeiros path /rolezeiros /rolezeiros/*
-	handle @rolezeiros {
+	# BoraMarcar: o Next usa basePath /boramarcar, então o caminho passa inteiro.
+	@boramarcar path /boramarcar /boramarcar/*
+	handle @boramarcar {
 		encode zstd gzip
-		reverse_proxy rolezeiros:3000
+		reverse_proxy boramarcar:3000
+	}
+
+	# Endereço antigo (o app se chamava Rolezeiros, docs/adr/021): redireciona mantendo o resto
+	# do caminho e a query, para links e favoritos antigos continuarem funcionando.
+	@rolezeiros_antigo path /rolezeiros /rolezeiros/*
+	handle @rolezeiros_antigo {
+		uri strip_prefix /rolezeiros
+		redir /boramarcar{uri} permanent
 	}
 
 	# Raiz: página em branco por enquanto.

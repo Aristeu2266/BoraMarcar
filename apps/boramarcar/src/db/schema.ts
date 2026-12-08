@@ -1,0 +1,198 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  check,
+  date,
+  index,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  time,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+/*
+ * Modelo de dados do BoraMarcar (docs/adr/002 e docs/modelo-de-dados.md).
+ * No código o rolê se chama "event", porque "role" confunde com o papel do usuário.
+ * Datas de calendário são DATE e horários são TIME (sem fuso): o fuso do app é
+ * fixo em America/Sao_Paulo e só instantes reais (created_at etc.) usam timestamptz.
+ */
+
+export const userStatus = pgEnum("user_status", ["pending", "approved", "rejected", "disabled"]);
+export const userRole = pgEnum("user_role", ["member", "admin"]);
+export const proposalField = pgEnum("proposal_field", ["time", "place", "date"]);
+export const proposalStatus = pgEnum("proposal_status", ["open", "accepted", "rejected", "expired"]);
+export const voteValue = pgEnum("vote_value", ["for", "against"]);
+export const notificationType = pgEnum("notification_type", [
+  "proposal_opened",
+  "proposal_accepted",
+  "proposal_rejected",
+  "proposal_expired",
+  "creator_transferred",
+]);
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    username: text("username").notNull(),
+    displayName: text("display_name").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    avatarColor: text("avatar_color").notNull(),
+    status: userStatus("status").notNull().default("pending"),
+    role: userRole("role").notNull().default("member"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("users_username_key").on(t.username),
+    check("users_username_lowercase", sql`${t.username} = lower(${t.username})`),
+    // Só pode existir um admin.
+    uniqueIndex("users_single_admin").on(t.role).where(sql`${t.role} = 'admin'`),
+  ],
+);
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    // SHA-256 do token que vai no cookie: vazar o banco não vaza sessões.
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("sessions_user_id_idx").on(t.userId)],
+);
+
+export const availabilities = pgTable(
+  "availabilities",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    day: date("day", { mode: "string" }).notNull(),
+    // Vazio = livre o dia todo.
+    availableFrom: time("available_from"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] }), index("availabilities_day_idx").on(t.day)],
+);
+
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    date: date("date", { mode: "string" }).notNull(),
+    arrivalTime: time("arrival_time").notNull(),
+    place: text("place").notNull(),
+    creatorId: uuid("creator_id")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("events_date_idx").on(t.date)],
+);
+
+export const attendances = pgTable(
+  "attendances",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.userId] })],
+);
+
+export const proposals = pgTable(
+  "proposals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    field: proposalField("field").notNull(),
+    // Proposta de data (docs/adr/019): new_date obrigatório e new_time opcional (muda o horário junto).
+    newDate: date("new_date", { mode: "string" }),
+    newTime: time("new_time"),
+    newPlace: text("new_place"),
+    proposedBy: uuid("proposed_by")
+      .notNull()
+      .references(() => users.id),
+    status: proposalStatus("status").notNull().default("open"),
+    createdAt: createdAt(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("proposals_event_id_idx").on(t.eventId),
+    check(
+      "proposals_value_matches_field",
+      // Compara como texto: o valor 'date' do enum entra na mesma migração, e o Postgres não deixa
+      // usar um valor novo de enum na transação que o criou.
+      sql`(${t.field}::text = 'time' and ${t.newTime} is not null and ${t.newPlace} is null and ${t.newDate} is null)
+        or (${t.field}::text = 'place' and ${t.newPlace} is not null and ${t.newTime} is null and ${t.newDate} is null)
+        or (${t.field}::text = 'date' and ${t.newDate} is not null and ${t.newPlace} is null)`,
+    ),
+  ],
+);
+
+export const proposalVotes = pgTable(
+  "proposal_votes",
+  {
+    proposalId: uuid("proposal_id")
+      .notNull()
+      .references(() => proposals.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    vote: voteValue("vote").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.proposalId, t.userId] })],
+);
+
+export const comments = pgTable(
+  "comments",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("comments_event_id_idx").on(t.eventId, t.id)],
+);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: notificationType("type").notNull(),
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "cascade" }),
+    proposalId: uuid("proposal_id").references(() => proposals.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+    seenAt: timestamp("seen_at", { withTimezone: true }),
+  },
+  (t) => [index("notifications_user_unseen_idx").on(t.userId).where(sql`${t.seenAt} is null`)],
+);
+
+export type User = typeof users.$inferSelect;
+export type Event = typeof events.$inferSelect;
+export type Proposal = typeof proposals.$inferSelect;

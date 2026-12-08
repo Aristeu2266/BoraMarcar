@@ -47,12 +47,12 @@ HTTPS_PORT=443
 ```
 ```sh
 docker compose up -d --build
-docker compose logs -f rolezeiros   # espere "[setup] admin criado" e "Ready"
+docker compose logs -f boramarcar   # espere "[setup] admin criado" e "Ready"
 ```
 Use `-hex` e não `-base64`: a senha do Postgres entra sem escape na `DATABASE_URL`, e `/`, `+`, `@`, `:`, `#` ou `?`
 quebram a conexão com o banco.
 
-Abra `https://arist.eu/rolezeiros`, entre como `admin` e troque a senha pela tela do admin.
+Abra `https://arist.eu/boramarcar`, entre como `admin` e troque a senha pela tela do admin.
 `https://www.arist.eu` deve redirecionar para `https://arist.eu`.
 
 > Em máquinas pequenas o `next build` dentro do Docker pode ficar lento. Se apertar, gere a imagem no
@@ -66,9 +66,9 @@ crontab -e
 ```
 O script guarda os 14 últimos em `backups/`. Para ter cópia **fora do servidor**, instale o
 [rclone](https://rclone.org/), configure um destino (`rclone config`: S3, Backblaze B2, Google Drive...)
-e preencha `BACKUP_REMOTE` no `.env` (ex.: `s3:arist-backups/rolezeiros`).
+e preencha `BACKUP_REMOTE` no `.env` (ex.: `s3:arist-backups/boramarcar`).
 
-Restaurar: `./scripts/restore.sh backups/rolezeiros-AAAAMMDD-HHMMSS.sql.gz`.
+Restaurar: `./scripts/restore.sh backups/boramarcar-AAAAMMDD-HHMMSS.sql.gz`.
 
 ## 5. Atualizar
 Automático: todo commit que entra na `main` e passa no CI vai para o ar sozinho
@@ -123,6 +123,6 @@ Teste em Actions > Deploy > Run workflow. O servidor precisa estar na branch `ma
 editados, e com o `git fetch` funcionando sem senha (a deploy key de leitura do GitHub já resolve).
 
 **Proteção da main** (Settings > Rules > Rulesets > New branch ruleset), alvo `main`, já ativa:
-exigir pull request, exigir os checks `Rolezeiros (lint, tipos, testes, build, e2e)` e `Imagem Docker e Compose`,
+exigir pull request, exigir os checks `BoraMarcar (lint, tipos, testes, build, e2e)` e `Imagem Docker e Compose`,
 bloquear force push e exclusão, sem lista de bypass. No plano grátis do GitHub isso só existe em repositório
 público (no privado, exige GitHub Pro), por isso o repositório é público.

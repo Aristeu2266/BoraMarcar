@@ -17,7 +17,7 @@ Opção 1, seguindo o guia do Lucia (que virou material de referência em 2025).
 - Token de sessão aleatório (160 bits) no cookie; o banco guarda só o **SHA-256** do token.
   Vazar o banco não vaza sessões.
 - Sessão de 30 dias, renovada quando passa da metade. O `proxy.ts` renova a validade do cookie a cada navegação.
-- Cookie `HttpOnly`, `SameSite=Lax`, `Path=/rolezeiros` e `Secure` quando o app roda em HTTPS.
+- Cookie `HttpOnly`, `SameSite=Lax`, `Path=/boramarcar` e `Secure` quando o app roda em HTTPS.
 - Sessões apagadas no logout, na troca de senha (exceto a atual), no reset pelo admin e ao desativar a conta.
 - Limite de tentativas em memória: 10 erros em 15 min por usuário e por IP; 5 para o admin.
 - Login de usuário inexistente gasta o tempo de um hash, para não revelar quem existe.

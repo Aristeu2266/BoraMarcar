@@ -12,8 +12,8 @@ cd "$(dirname "$0")/.."
 
 mkdir -p backups
 stamp="$(date +%Y%m%d-%H%M%S)"
-tmp="backups/.rolezeiros-$stamp.sql"
-file="backups/rolezeiros-$stamp.sql.gz"
+tmp="backups/.boramarcar-$stamp.sql"
+file="backups/boramarcar-$stamp.sql.gz"
 
 # Sem pipe: se o pg_dump falhar, o script para aqui e nenhum backup antigo é apagado.
 if ! docker compose exec -T db pg_dump -U "${POSTGRES_USER:-rolezeiros}" -d "${POSTGRES_DB:-rolezeiros}" --clean --if-exists > "$tmp"; then
@@ -30,8 +30,12 @@ gzip -c "$tmp" > "$file"
 rm -f "$tmp"
 echo "backup salvo em $file ($(du -h "$file" | cut -f1))"
 
-# Apaga só os arquivos antigos deste padrão, do 15º em diante.
-find backups -maxdepth 1 -name 'rolezeiros-*.sql.gz' -type f | sort -r | tail -n +15 | while read -r old; do
+# Apaga só os arquivos antigos destes padrões, do 15º em diante. O app se chamava Rolezeiros
+# (docs/adr/021): os backups antigos rolezeiros-*.sql.gz entram na mesma fila e saem sozinhos.
+# A ordem é pela data no nome (o que vem depois do primeiro "-"), não pelo prefixo.
+find backups -maxdepth 1 -type f \( -name 'boramarcar-*.sql.gz' -o -name 'rolezeiros-*.sql.gz' \) |
+  awk '{ stamp = $0; sub(/^.*\/[a-z]+-/, "", stamp); print stamp "\t" $0 }' |
+  sort -r | cut -f2- | tail -n +15 | while read -r old; do
   rm -f "$old"
 done
 
