@@ -1,6 +1,11 @@
 @import "tailwindcss";
 
-/* Tokens de cor do Rolezeiros: claro e escuro seguem o sistema. */
+/*
+ * Tokens de cor do Rolezeiros (docs/adr/018). O <html> recebe data-theme="dark" | "light" | "system",
+ * vindo do cookie "tema" (padrão: escuro). "system" segue o prefers-color-scheme do aparelho.
+ * O bloco escuro aparece duas vezes (escolhido e via sistema) porque o CSS não deixa reaproveitar
+ * um seletor dentro de @media; mantenha os dois iguais.
+ */
 :root {
   --bg: #fbf7f2;
   --surface: #ffffff;
@@ -19,28 +24,55 @@
   --heat-2: #fbc69a;
   --heat-3: #f59f5b;
   --heat-4: #e8590c;
+  --badge: #1f1a16;
+  --badge-ring: transparent;
   color-scheme: light;
 }
 
+:root[data-theme="dark"] {
+  --bg: #121212;
+  --surface: #1c1c1e;
+  --surface-2: #2a2a2d;
+  --text: #f2f0ed;
+  --muted: #a8a29e;
+  --border: #34343a;
+  --accent: #ff7a2e;
+  --accent-strong: #ff9150;
+  --accent-soft: #3d2516;
+  --ok: #4ade80;
+  --ok-soft: #14301f;
+  --danger: #f87171;
+  --danger-soft: #3b1a1a;
+  --heat-1: #3a2618;
+  --heat-2: #6b3516;
+  --heat-3: #a54714;
+  --heat-4: #ff7a2e;
+  --badge: #050505;
+  --badge-ring: rgb(255 255 255 / 0.18);
+  color-scheme: dark;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #161210;
-    --surface: #211b17;
-    --surface-2: #2b2420;
-    --text: #f4ece4;
-    --muted: #b3a597;
-    --border: #3a312b;
+  :root[data-theme="system"] {
+    --bg: #121212;
+    --surface: #1c1c1e;
+    --surface-2: #2a2a2d;
+    --text: #f2f0ed;
+    --muted: #a8a29e;
+    --border: #34343a;
     --accent: #ff7a2e;
     --accent-strong: #ff9150;
-    --accent-soft: #43261a;
+    --accent-soft: #3d2516;
     --ok: #4ade80;
-    --ok-soft: #173322;
+    --ok-soft: #14301f;
     --danger: #f87171;
     --danger-soft: #3b1a1a;
-    --heat-1: #3d2618;
+    --heat-1: #3a2618;
     --heat-2: #6b3516;
     --heat-3: #a54714;
     --heat-4: #ff7a2e;
+    --badge: #050505;
+    --badge-ring: rgb(255 255 255 / 0.18);
     color-scheme: dark;
   }
 }
@@ -63,6 +95,8 @@
   --color-heat-2: var(--heat-2);
   --color-heat-3: var(--heat-3);
   --color-heat-4: var(--heat-4);
+  --color-badge: var(--badge);
+  --color-badge-ring: var(--badge-ring);
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 

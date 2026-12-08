@@ -49,7 +49,7 @@ export function Calendar(props: CalendarProps) {
         </Link>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-muted">
+      <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-muted">
         {WEEKDAYS.map((d, i) => (
           <div key={i} className="py-1">{d}</div>
         ))}
@@ -78,18 +78,20 @@ export function Calendar(props: CalendarProps) {
                 day === today ? "font-black underline decoration-2 underline-offset-4" : "font-medium",
               ].join(" ")}
             >
-              <span>{Number(day.slice(8))}</span>
-              {people.length > 0 && <span className="text-[10px] font-bold leading-none">{people.length}</span>}
-              {mine && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-ok" aria-hidden />}
-              {dayEvents.length > 0 && <span className="absolute bottom-1 text-[9px] leading-none" aria-hidden>🎉</span>}
+              <span className="leading-none">{Number(day.slice(8))}</span>
+              {people.length > 0 && <FreeCount n={people.length} className="mt-1" />}
+              {mine && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-ok" aria-hidden />}
+              {dayEvents.length > 0 && (
+                <span className="absolute -left-1 -top-1.5 z-10 text-base leading-none drop-shadow sm:text-lg" aria-hidden>🎉</span>
+              )}
             </button>
           );
         })}
       </div>
-      <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
-        <span>Número = quantos estão livres</span>
-        <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-ok" /> você marcou</span>
-        <span>🎉 tem rolê</span>
+      <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+        <span className="inline-flex items-center gap-1.5"><FreeCount n={3} /> quantos estão livres</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-ok" /> você marcou</span>
+        <span className="inline-flex items-center gap-1.5"><span className="text-base leading-none">🎉</span> tem rolê</span>
       </p>
 
       {selected && (
@@ -214,5 +216,14 @@ function DayPanel({
         </div>
       )}
     </div>
+  );
+}
+
+/** Bolinha escura com o número de pessoas livres no dia. */
+function FreeCount({ n, className = "" }: { n: number; className?: string }) {
+  return (
+    <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-badge px-1 text-[11px] font-bold leading-none text-white ring-1 ring-badge-ring sm:h-6 sm:min-w-6 sm:text-xs ${className}`}>
+      {n}
+    </span>
   );
 }

@@ -22,3 +22,4 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [015](015-repositorio-unico.md) | Repositório único com pastas, sem workspaces | aceita |
 | [016](016-deploy-automatico.md) | Main protegida e deploy automático por SSH depois do CI | aceita |
 | [017](017-voto-de-quem-propoe-e-propostas-repetidas.md) | Voto a favor livre, voto automático de quem propõe e propostas repetidas | aceita |
+| [018](018-tema-escuro-por-cookie.md) | Tema escuro por padrão, escolhido no perfil e guardado em cookie | aceita |

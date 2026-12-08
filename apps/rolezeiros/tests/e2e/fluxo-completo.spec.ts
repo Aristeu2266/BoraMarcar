@@ -91,6 +91,16 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
 
   const eventUrl = anaPage.url();
 
+  await test.step("tema abre escuro e muda no perfil", async () => {
+    await expect(anaPage.locator("html")).toHaveAttribute("data-theme", "dark");
+    await anaPage.goto("perfil");
+    await dismissNotices(anaPage);
+    await anaPage.getByRole("radio", { name: /Claro/ }).click();
+    await expect(anaPage.locator("html")).toHaveAttribute("data-theme", "light");
+    await anaPage.goto(eventUrl);
+    await expect(anaPage.locator("html")).toHaveAttribute("data-theme", "light");
+  });
+
   await test.step("Bia vê o rolê na home, entra e propõe outro horário", async () => {
     await biaPage.goto("");
     await dismissNotices(biaPage);
