@@ -1,6 +1,6 @@
 # ADR-016: Main protegida e deploy automático por SSH depois do CI
 
-**Status:** aceita (a proteção da main depende do plano do GitHub; veja "Proteção da main")
+**Status:** aceita
 
 ## Contexto
 Até aqui o deploy era manual: entrar por SSH no Lightsail e rodar `git pull && docker compose up -d --build`.
@@ -34,14 +34,14 @@ O objetivo agora é que **tudo que entra na main vá para o ar sozinho**. Isso s
 - Nenhuma action de terceiros: só `ssh` e `curl`, que já vêm no runner. Menos código de fora com acesso aos secrets.
 
 ## Proteção da main
-Regra (ruleset) planejada para a `main`:
+Regra (ruleset) ativa na `main`, sem exceções (nem para o dono do repositório):
 - exigir pull request (0 aprovações: sou o único dev e o GitHub não deixa aprovar o próprio PR);
 - exigir os checks do CI verdes: `Rolezeiros (lint, tipos, testes, build, e2e)` e `Imagem Docker e Compose`;
 - bloquear force push e exclusão da branch.
 
-Limitação: em repositório **privado** no plano grátis o GitHub não oferece rulesets nem branch protection
-(exige repositório público ou GitHub Pro). Sem a regra, o deploy continua só acontecendo com CI verde,
-mas nada impede um push direto na main.
+No plano grátis o GitHub só oferece rulesets em repositório **público** (no privado, exige GitHub Pro).
+Por isso o repositório passou a ser público: o código não tem segredos (senhas ficam no `.env` do servidor
+e nos secrets do Actions) e também serve de portfólio.
 
 ## Consequências
 - Merge na main = produção em poucos minutos, com o log do deploy no GitHub Actions.

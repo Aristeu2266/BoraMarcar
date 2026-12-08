@@ -66,5 +66,12 @@ jobs:
       - uses: actions/checkout@v5
       - name: Valida o docker-compose.yml
         run: cp .env.example .env && docker compose config --quiet
+      - name: Valida o Caddyfile (local e produção)
+        run: |
+          docker run --rm -v "$PWD/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker run --rm -v "$PWD/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -e SITE_ADDRESS=arist.eu -e WWW_ADDRESS=www.arist.eu -e APP_URL=https://arist.eu caddy:2-alpine \
+            caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > /dev/null
       - name: Build da imagem do Rolezeiros
         run: docker build -t rolezeiros ./apps/rolezeiros

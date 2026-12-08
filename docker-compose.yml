@@ -12,6 +12,8 @@ services:
       - "${HTTPS_PORT:-443}:443/udp"
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-http://localhost}
+      WWW_ADDRESS: ${WWW_ADDRESS:-http://www.localhost}
+      APP_URL: ${APP_URL:-http://localhost}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy/site:/srv/site:ro
