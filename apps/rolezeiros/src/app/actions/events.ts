@@ -94,8 +94,17 @@ export async function proposeAction(eventId: string, _prev: ActionState, formDat
   const user = await requireMember();
   const field = str(formData, "field") === "place" ? "place" : "time";
   const result = await runAction(async () => {
-    await createProposal(getDb(), user.id, eventId, { field, value: str(formData, field === "time" ? "time" : "place") });
-    return { ok: true, message: "Proposta aberta. Avisamos quem vai." };
+    const proposal = await createProposal(getDb(), user.id, eventId, {
+      field,
+      value: str(formData, field === "time" ? "time" : "place"),
+    });
+    const message =
+      proposal.status === "accepted"
+        ? "Seu voto completou a maioria: o horário mudou."
+        : proposal.merged
+          ? "Já tinha uma proposta aberta igual: contamos seu voto a favor nela."
+          : "Proposta aberta com seu voto a favor. Avisamos quem vai.";
+    return { ok: true, message };
   });
   refresh(eventId);
   return result;

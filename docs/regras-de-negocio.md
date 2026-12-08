@@ -32,12 +32,15 @@ Resumo das regras implementadas em `apps/rolezeiros/src/domain/`, todas validada
 - Criador sozinho: aviso "num rolê sem gente, não tem rolê" e, se ele confirmar, o rolê é apagado.
 
 ## Propostas e votação
-Só quem tem presença propõe e vota. Quem propõe não vota automaticamente. Várias propostas podem estar abertas.
+Só quem tem presença propõe e vota. Quem propõe já entra votando a favor (ou apoiando, no caso de local).
+Várias propostas podem estar abertas, mas nunca duas com o mesmo valor: propor um horário ou local que já tem
+proposta aberta só conta o seu voto a favor (ou apoio) nela. Local igual ignora maiúsculas e espaços extras.
 
 **Horário**
-- Voto a favor ou contra. Contra vale em quantas propostas a pessoa quiser; **a favor, só em uma por vez**:
-  votar a favor de outra retira o "a favor" anterior (o voto some, não vira contra).
+- Voto a favor ou contra, em quantas propostas a pessoa quiser, mas nunca a favor e contra da mesma.
 - Mais de 50% dos presentes **a favor**: o horário muda na hora e as outras propostas de horário abertas são encerradas.
+- Se duas passarem de 50% ao mesmo tempo (quando alguém sai do rolê), vence a com mais votos a favor;
+  no empate, o horário mais cedo.
 - Mais de 50% **contra**: a proposta é recusada. Metade exata não decide.
 - Não dá para propor um horário que já passou; se a maioria chegar depois que o horário proposto passou, a proposta é recusada.
 

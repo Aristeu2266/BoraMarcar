@@ -1,14 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
 import { changePasswordAction } from "@/app/actions/profile";
 import { FormError, FormOk } from "@/components/form-status";
 import { SubmitButton } from "@/components/submit-button";
+import { useFormAction } from "@/hooks/use-form-action";
 
 export function PasswordForm() {
-  const [state, action] = useActionState(changePasswordAction, undefined);
+  const { state, pending, formProps } = useFormAction(changePasswordAction, { resetOnOk: true });
   return (
-    <form action={action} className="space-y-3">
+    <form {...formProps} className="space-y-3">
       <div>
         <label className="label" htmlFor="current">Senha atual</label>
         <input id="current" name="current" type="password" className="input" autoComplete="current-password" required />
@@ -23,7 +23,7 @@ export function PasswordForm() {
       </div>
       <FormError message={state?.error} />
       <FormOk message={state?.message} />
-      <SubmitButton className="btn-secondary w-full">Trocar senha</SubmitButton>
+      <SubmitButton pending={pending} className="btn-secondary w-full">Trocar senha</SubmitButton>
     </form>
   );
 }

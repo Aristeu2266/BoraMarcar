@@ -76,9 +76,6 @@ export function ProposalCard({
               </button>
             </div>
           )}
-          {open && canVote && (
-            <p className="text-[11px] text-muted">Você só pode ser a favor de um horário por vez; contra, de quantos quiser.</p>
-          )}
         </div>
       ) : (
         <div className="mt-3 space-y-2">

@@ -56,11 +56,45 @@ describe("abrir proposta", () => {
     await expectCode(createProposal(db, people[1].id, event.id, { field: "time", value: "18:00" }, NOW), "same_value");
   });
 
-  it("quem propõe não vota automaticamente", async () => {
+  it("quem propõe já vota a favor", async () => {
     const { event, people } = await eventWith(2);
     const p = await createProposal(db, people[1].id, event.id, { field: "time", value: "19:00" }, NOW);
     const votes = await db.select().from(proposalVotes).where(eq(proposalVotes.proposalId, p.id));
-    expect(votes).toEqual([]);
+    expect(votes).toEqual([expect.objectContaining({ userId: people[1].id, vote: "for" })]);
+  });
+
+  it("horário repetido não abre outra proposta: vira voto a favor na que já existe", async () => {
+    const { event, people } = await eventWith(4);
+    const p = await createProposal(db, people[1].id, event.id, { field: "time", value: "19:00" }, NOW);
+    await voteOnTimeProposal(db, people[2].id, p.id, "against", NOW);
+    const again = await createProposal(db, people[2].id, event.id, { field: "time", value: "19:00" }, NOW);
+    expect(again).toMatchObject({ id: p.id, merged: true, status: "open" });
+    const d = await detail(event.id, people[0].id);
+    expect(d?.openProposals).toHaveLength(1);
+    // O "contra" de quem repetiu virou "a favor".
+    expect(d?.openProposals[0].votesFor.map((u) => u.id).sort()).toEqual([people[1].id, people[2].id].sort());
+    expect(d?.openProposals[0].votesAgainst).toEqual([]);
+    // Só a primeira proposta gerou aviso.
+    const opened = await db.select().from(notifications).where(eq(notifications.type, "proposal_opened"));
+    expect(opened).toHaveLength(3);
+  });
+
+  it("repetir um horário pode completar a maioria", async () => {
+    const { event, people } = await eventWith(3);
+    await createProposal(db, people[1].id, event.id, { field: "time", value: "19:00" }, NOW);
+    const again = await createProposal(db, people[2].id, event.id, { field: "time", value: "19:00" }, NOW);
+    expect(again.status).toBe("accepted");
+    expect((await detail(event.id, people[0].id))?.arrivalTime).toBe("19:00");
+  });
+
+  it("local repetido (ignorando maiúsculas e espaços) vira apoio na proposta existente", async () => {
+    const { event, people } = await eventWith(3);
+    const p = await createProposal(db, people[1].id, event.id, { field: "place", value: "Praia do Forte" }, NOW);
+    const again = await createProposal(db, people[2].id, event.id, { field: "place", value: "  praia   do forte " }, NOW);
+    expect(again).toMatchObject({ id: p.id, merged: true });
+    const d = await detail(event.id, people[0].id);
+    expect(d?.openProposals).toHaveLength(1);
+    expect(d?.openProposals[0].votesFor).toHaveLength(2);
   });
 });
 
@@ -96,14 +130,41 @@ describe("votação de horário", () => {
     expect(d?.closedProposals[0].status).toBe("rejected");
   });
 
-  it("voto a favor é exclusivo: o anterior some, sem virar contra", async () => {
+  it("dá para ser a favor de vários horários ao mesmo tempo", async () => {
     const { event, people } = await eventWith(5);
     const a = await createProposal(db, people[1].id, event.id, { field: "time", value: "19:00" }, NOW);
     const b = await createProposal(db, people[2].id, event.id, { field: "time", value: "20:00" }, NOW);
     await voteOnTimeProposal(db, people[0].id, a.id, "for", NOW);
     await voteOnTimeProposal(db, people[0].id, b.id, "for", NOW);
     const votes = await db.select().from(proposalVotes).where(eq(proposalVotes.userId, people[0].id));
-    expect(votes).toEqual([expect.objectContaining({ proposalId: b.id, vote: "for" })]);
+    expect(votes).toHaveLength(2);
+    expect(votes.every((v) => v.vote === "for")).toBe(true);
+  });
+
+  it("não dá para ser a favor e contra do mesmo horário: o voto novo substitui o anterior", async () => {
+    const { event, people } = await eventWith(5);
+    const p = await createProposal(db, people[1].id, event.id, { field: "time", value: "19:00" }, NOW);
+    await voteOnTimeProposal(db, people[0].id, p.id, "for", NOW);
+    await voteOnTimeProposal(db, people[0].id, p.id, "against", NOW);
+    const votes = await db
+      .select()
+      .from(proposalVotes)
+      .where(and(eq(proposalVotes.userId, people[0].id), eq(proposalVotes.proposalId, p.id)));
+    expect(votes).toEqual([expect.objectContaining({ vote: "against" })]);
+  });
+
+  it("empate entre duas que passam de 50% juntas: vence o horário mais cedo", async () => {
+    // 4 presentes. 20h e 19h com os mesmos 2 a favor; a saída de quem não votou faz as duas virarem 2 de 3.
+    const { event, people } = await eventWith(4);
+    const late = await createProposal(db, people[1].id, event.id, { field: "time", value: "20:00" }, NOW);
+    const early = await createProposal(db, people[1].id, event.id, { field: "time", value: "19:00" }, NOW);
+    await voteOnTimeProposal(db, people[2].id, late.id, "for", NOW);
+    await voteOnTimeProposal(db, people[2].id, early.id, "for", NOW);
+    await leaveEvent(db, people[3].id, event.id, {}, NOW);
+    const d = await detail(event.id, people[0].id);
+    expect(d?.arrivalTime).toBe("19:00");
+    expect(d?.closedProposals.find((p) => p.id === early.id)?.status).toBe("accepted");
+    expect(d?.closedProposals.find((p) => p.id === late.id)?.status).toBe("rejected");
   });
 
   it("dá para votar contra várias propostas ao mesmo tempo", async () => {
@@ -123,19 +184,18 @@ describe("votação de horário", () => {
     const a = await createProposal(db, people[1].id, event.id, { field: "time", value: "19:00" }, NOW);
     const b = await createProposal(db, people[2].id, event.id, { field: "time", value: "20:00" }, NOW);
     const place = await createProposal(db, people[2].id, event.id, { field: "place", value: "Praia" }, NOW);
-    await voteOnTimeProposal(db, people[0].id, a.id, "for", NOW);
-    await voteOnTimeProposal(db, people[1].id, a.id, "for", NOW);
+    await voteOnTimeProposal(db, people[0].id, a.id, "for", NOW); // com o voto de quem propôs: 2 de 3
     const d = await detail(event.id, people[0].id);
     expect(d?.closedProposals.find((p) => p.id === b.id)?.status).toBe("rejected");
     expect(d?.openProposals.map((p) => p.id)).toEqual([place.id]);
   });
 
   it("tirar o voto funciona", async () => {
-    const { event, people } = await eventWith(3);
+    const { event, people } = await eventWith(5);
     const p = await createProposal(db, people[1].id, event.id, { field: "time", value: "19:00" }, NOW);
     await voteOnTimeProposal(db, people[0].id, p.id, "for", NOW);
     await voteOnTimeProposal(db, people[0].id, p.id, null, NOW);
-    expect((await detail(event.id, people[0].id))?.openProposals[0].votesFor).toEqual([]);
+    expect((await detail(event.id, people[0].id))?.openProposals[0].votesFor.map((u) => u.id)).toEqual([people[1].id]);
   });
 
   it("quem não está presente não vota", async () => {
@@ -179,12 +239,12 @@ describe("propostas de local", () => {
     const { event, people } = await eventWith(3);
     const a = await createProposal(db, people[1].id, event.id, { field: "place", value: "Praia" }, NOW);
     const b = await createProposal(db, people[2].id, event.id, { field: "place", value: "Sítio" }, NOW);
-    await supportPlaceProposal(db, people[1].id, a.id, true, NOW);
+    // Cada um já apoia a própria proposta; P1 apoia também a de P2, e o criador apoia a de P1.
     await supportPlaceProposal(db, people[1].id, b.id, true, NOW);
-    await supportPlaceProposal(db, people[2].id, a.id, true, NOW);
+    await supportPlaceProposal(db, people[0].id, a.id, true, NOW);
     let d = await detail(event.id, people[0].id);
     expect(d?.openProposals.find((p) => p.id === a.id)?.votesFor).toHaveLength(2);
-    expect(d?.openProposals.find((p) => p.id === b.id)?.votesFor).toHaveLength(1);
+    expect(d?.openProposals.find((p) => p.id === b.id)?.votesFor).toHaveLength(2);
     // Apoios não decidem sozinhos.
     expect(d?.place).toBe("Bar do Zé");
 
@@ -210,7 +270,7 @@ describe("propostas de local", () => {
     const a = await createProposal(db, people[1].id, event.id, { field: "place", value: "Praia" }, NOW);
     await supportPlaceProposal(db, people[0].id, a.id, true, NOW);
     await supportPlaceProposal(db, people[0].id, a.id, false, NOW);
-    expect((await detail(event.id, people[0].id))?.openProposals[0].votesFor).toEqual([]);
+    expect((await detail(event.id, people[0].id))?.openProposals[0].votesFor.map((u) => u.id)).toEqual([people[1].id]);
   });
 
   it("novo criador herda a decisão do local", async () => {
@@ -248,8 +308,7 @@ describe("horário que já passou", () => {
     for (const p of people.slice(1)) await joinEvent(db, p.id, today.id, NOW);
     const p = await createProposal(db, people[1].id, today.id, { field: "time", value: "13:00" }, NOW);
     const later = at("2026-12-04", "14:00");
-    await voteOnTimeProposal(db, people[0].id, p.id, "for", later);
-    await voteOnTimeProposal(db, people[1].id, p.id, "for", later);
+    await voteOnTimeProposal(db, people[0].id, p.id, "for", later); // com o voto de quem propôs: 2 de 3
     const d = await eventDetail(db, today.id, people[0].id, later);
     expect(d?.arrivalTime).toBe("22:00");
     expect(d?.closedProposals[0].status).toBe("rejected");
