@@ -10,7 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const notices = await unseenNotices(getDb(), user.id);
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col">
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col lg:max-w-6xl">
       <header className="sticky top-0 z-20 border-b border-border bg-bg/90 backdrop-blur">
         <div className="flex h-14 items-center justify-between px-4">
           <Link href="/" className="text-xl font-black tracking-tight">

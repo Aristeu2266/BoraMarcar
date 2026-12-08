@@ -11,7 +11,7 @@ export default async function NewEventPage({ searchParams }: { searchParams: Pro
   const today = localNow().date;
   const defaultDate = data && isValidDate(data) && data >= today ? data : today;
   return (
-    <div className="space-y-4">
+    <div className="page-narrow space-y-4">
       <h1 className="text-2xl font-black tracking-tight">Novo rolê</h1>
       <NewEventForm defaultDate={defaultDate} today={today} />
     </div>

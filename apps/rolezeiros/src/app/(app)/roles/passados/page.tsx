@@ -10,7 +10,7 @@ export default async function PastEventsPage() {
   const user = await requireMember();
   const events = await pastEvents(getDb(), user.id);
   return (
-    <div className="space-y-4">
+    <div className="page-narrow space-y-4">
       <div>
         <h1 className="text-2xl font-black tracking-tight">Rolês passados</h1>
         <p className="text-sm text-muted">Só leitura, mas o chat continua aberto para as resenhas.</p>

@@ -13,7 +13,7 @@ export default async function ProfilePage() {
   const user = await requireMember();
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   return (
-    <div className="space-y-5">
+    <div className="page-narrow space-y-5">
       <div>
         <h1 className="text-2xl font-black tracking-tight">Seu perfil</h1>
         <p className="text-sm text-muted">@{user.username}</p>
