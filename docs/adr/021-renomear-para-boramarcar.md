@@ -47,3 +47,15 @@ Compose), em produção, no ambiente local e no CI, para os três ficarem iguais
   banco é o mesmo.
 - O nome `rolezeiros` continua nas credenciais do banco. Se um dia valer a pena trocar, é uma migração
   própria, com backup antes e o app parado.
+
+## Depois: o repositório também mudou de nome
+O repositório, que se chamava `arist.eu`, passou a se chamar `BoraMarcar`, porque nem todo projeto do
+domínio vai morar nele. O GitHub redireciona o nome antigo, mas o remote do servidor e das máquinas
+de desenvolvimento foi atualizado logo, porque o redirecionamento deixa de existir se um repositório
+novo chamado `arist.eu` for criado.
+
+A pasta no servidor continua `/opt/arist.eu`: a chave do deploy automático só pode rodar
+`/opt/arist.eu/scripts/deploy.sh` (ADR-016), e o nome da pasta não muda nada para quem usa o app.
+
+O plano é que, com um segundo projeto no domínio, a "infra" (Caddy, página da raiz e o Compose que sobe
+tudo) saia daqui para um repositório `arist.eu` próprio, e cada app fique no seu repositório.

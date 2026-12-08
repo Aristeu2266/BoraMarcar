@@ -25,7 +25,7 @@ export default async function AdminPage() {
     <main className="mx-auto w-full max-w-2xl space-y-5 px-4 py-6">
       <header className="flex items-center justify-between">
         <h1 className="text-2xl font-black tracking-tight">
-          Role<span className="text-accent">zeiros</span> <span className="text-base font-semibold text-muted">· admin</span>
+          Bora<span className="text-accent">Marcar</span> <span className="text-base font-semibold text-muted">· admin</span>
         </h1>
         <form action={logoutAction}>
           <button className="btn-ghost btn-sm">Sair</button>

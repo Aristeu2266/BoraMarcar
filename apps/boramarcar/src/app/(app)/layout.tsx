@@ -15,7 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <header className="sticky top-0 z-20 border-b border-border bg-bg/90 backdrop-blur">
         <div className="flex h-14 items-center justify-between px-4">
           <Link href="/" className="text-xl font-black tracking-tight">
-            Role<span className="text-accent">zeiros</span>
+            Bora<span className="text-accent">Marcar</span>
           </Link>
           <nav className="flex items-center gap-1">
             <Link href="/roles/passados" className="btn-ghost btn-sm">Passados</Link>
