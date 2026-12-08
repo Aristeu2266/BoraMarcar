@@ -23,3 +23,4 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [016](016-deploy-automatico.md) | Main protegida e deploy automático por SSH depois do CI | aceita |
 | [017](017-voto-de-quem-propoe-e-propostas-repetidas.md) | Voto a favor livre, voto automático de quem propõe e propostas repetidas | aceita |
 | [018](018-tema-escuro-por-cookie.md) | Tema escuro por padrão, escolhido no perfil e guardado em cookie | aceita |
+| [019](019-mudanca-de-data.md) | Data do rolê pode mudar, por proposta decidida pelo criador | aceita |

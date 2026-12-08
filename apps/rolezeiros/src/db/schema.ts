@@ -23,7 +23,7 @@ import {
 
 export const userStatus = pgEnum("user_status", ["pending", "approved", "rejected", "disabled"]);
 export const userRole = pgEnum("user_role", ["member", "admin"]);
-export const proposalField = pgEnum("proposal_field", ["time", "place"]);
+export const proposalField = pgEnum("proposal_field", ["time", "place", "date"]);
 export const proposalStatus = pgEnum("proposal_status", ["open", "accepted", "rejected", "expired"]);
 export const voteValue = pgEnum("vote_value", ["for", "against"]);
 export const notificationType = pgEnum("notification_type", [
@@ -122,6 +122,8 @@ export const proposals = pgTable(
       .notNull()
       .references(() => events.id, { onDelete: "cascade" }),
     field: proposalField("field").notNull(),
+    // Proposta de data (docs/adr/019): new_date obrigatório e new_time opcional (muda o horário junto).
+    newDate: date("new_date", { mode: "string" }),
     newTime: time("new_time"),
     newPlace: text("new_place"),
     proposedBy: uuid("proposed_by")
@@ -135,8 +137,11 @@ export const proposals = pgTable(
     index("proposals_event_id_idx").on(t.eventId),
     check(
       "proposals_value_matches_field",
-      sql`(${t.field} = 'time' and ${t.newTime} is not null and ${t.newPlace} is null)
-        or (${t.field} = 'place' and ${t.newPlace} is not null and ${t.newTime} is null)`,
+      // Compara como texto: o valor 'date' do enum entra na mesma migração, e o Postgres não deixa
+      // usar um valor novo de enum na transação que o criou.
+      sql`(${t.field}::text = 'time' and ${t.newTime} is not null and ${t.newPlace} is null and ${t.newDate} is null)
+        or (${t.field}::text = 'place' and ${t.newPlace} is not null and ${t.newTime} is null and ${t.newDate} is null)
+        or (${t.field}::text = 'date' and ${t.newDate} is not null and ${t.newPlace} is null)`,
     ),
   ],
 );

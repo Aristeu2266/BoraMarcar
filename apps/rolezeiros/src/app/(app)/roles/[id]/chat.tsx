@@ -64,9 +64,9 @@ export function Chat({ eventId, viewerId, initial }: { eventId: string; viewerId
   }
 
   return (
-    <section className="card p-0" aria-label="Chat do rolê">
+    <section className="card p-0 lg:sticky lg:top-20 lg:flex lg:h-[calc(100dvh-7rem)] lg:flex-col" aria-label="Chat do rolê">
       <h2 className="border-b border-border px-4 py-3 font-bold">💬 Chat</h2>
-      <div ref={listRef} className="max-h-96 min-h-32 space-y-3 overflow-y-auto px-4 py-3">
+      <div ref={listRef} className="max-h-96 min-h-32 space-y-3 overflow-y-auto px-4 py-3 lg:max-h-none lg:flex-1">
         {messages.length === 0 && <p className="py-6 text-center text-sm text-muted">Ninguém falou nada ainda. Puxa o assunto!</p>}
         {messages.map((m) => {
           const mine = m.user.id === viewerId;

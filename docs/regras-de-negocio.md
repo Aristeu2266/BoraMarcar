@@ -20,10 +20,10 @@ Resumo das regras implementadas em `apps/rolezeiros/src/domain/`, todas validada
 ## Rolês
 - Qualquer membro cria um rolê com nome, descrição, data, horário de chegada e local; quem cria entra
   com presença marcada e com a **coroa** de criador.
-- Não há limite de rolês no mesmo dia. A **data nunca muda**: para outra data, cria-se outro rolê.
+- Não há limite de rolês no mesmo dia.
 - Presença: qualquer membro marca ou desmarca em rolês futuros. A lista segue a ordem de chegada.
 - **Nome e descrição**: só o criador muda, sem votação.
-- **Horário e local** com o criador sozinho: ele muda direto.
+- **Data, horário e local** com o criador sozinho: ele muda direto.
 - Um rolê vira **passado** quando data + horário de chegada passam: fica só para leitura, exceto o chat.
 
 ## Sair de um rolê
@@ -32,8 +32,8 @@ Resumo das regras implementadas em `apps/rolezeiros/src/domain/`, todas validada
 - Criador sozinho: aviso "num rolê sem gente, não tem rolê" e, se ele confirmar, o rolê é apagado.
 
 ## Propostas e votação
-Só quem tem presença propõe e vota. Quem propõe já entra votando a favor (ou apoiando, no caso de local).
-Várias propostas podem estar abertas, mas nunca duas com o mesmo valor: propor um horário ou local que já tem
+Só quem tem presença propõe e vota. Quem propõe já entra votando a favor (ou apoiando, no caso de local e data).
+Várias propostas podem estar abertas, mas nunca duas com o mesmo valor: propor um horário, local ou data que já tem
 proposta aberta só conta o seu voto a favor (ou apoio) nela. Local igual ignora maiúsculas e espaços extras.
 
 **Horário**
@@ -47,6 +47,13 @@ proposta aberta só conta o seu voto a favor (ou apoio) nela. Local igual ignora
 **Local**
 - Presentes **apoiam** quantas propostas quiserem; os apoios são só indicativos.
 - O criador vê a contagem e aceita ou recusa. Aceitar um local encerra as outras propostas de local.
+
+**Data**
+- A proposta de data pode trazer um horário novo junto (por exemplo, "sábado às 20h"); sem horário novo,
+  o horário de chegada continua o mesmo. Para mudar só o horário, usa-se a proposta de horário.
+- Funciona como o local: presentes apoiam, o criador aceita ou recusa.
+- Aceitar uma data encerra as outras propostas de data **e de horário** abertas, pensadas para o dia antigo.
+- Não dá para propor nem aceitar uma data e horário que já passaram.
 
 **Expiração**
 - Proposta sem decisão expira quando o rolê começa, e quem propôs recebe um aviso.

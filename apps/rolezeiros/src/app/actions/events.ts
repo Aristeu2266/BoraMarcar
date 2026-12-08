@@ -7,8 +7,9 @@ import { postComment } from "@/domain/comments";
 import { changeEventDirectly, createEvent, joinEvent, leaveEvent, updateEventDetails } from "@/domain/events";
 import {
   createProposal,
-  decidePlaceProposal,
-  supportPlaceProposal,
+  decideProposal,
+  type ProposalInput,
+  supportProposal,
   voteOnTimeProposal,
 } from "@/domain/proposals";
 import { runAction, str, type ActionState } from "@/lib/action";
@@ -58,9 +59,12 @@ export async function updateDetailsAction(eventId: string, _prev: ActionState, f
 export async function changeDirectlyAction(eventId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireMember();
   const result = await runAction(async () => {
+    // Cada submenu manda só os campos dele (data e horário juntos, ou só horário, ou só local).
+    const opt = (key: string) => (formData.has(key) ? str(formData, key) : undefined);
     await changeEventDirectly(getDb(), user.id, eventId, {
-      arrivalTime: str(formData, "arrivalTime"),
-      place: str(formData, "place"),
+      date: opt("date"),
+      arrivalTime: opt("arrivalTime"),
+      place: opt("place"),
     });
     return { ok: true, message: "Alterado." };
   });
@@ -92,12 +96,15 @@ export async function leaveAction(eventId: string, confirmDelete: boolean): Prom
 
 export async function proposeAction(eventId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireMember();
-  const field = str(formData, "field") === "place" ? "place" : "time";
+  const field = str(formData, "field");
+  const input: ProposalInput =
+    field === "date"
+      ? { field, date: str(formData, "date"), time: str(formData, "arrivalTime") || null }
+      : field === "place"
+        ? { field, value: str(formData, "place") }
+        : { field: "time", value: str(formData, "arrivalTime") };
   const result = await runAction(async () => {
-    const proposal = await createProposal(getDb(), user.id, eventId, {
-      field,
-      value: str(formData, field === "time" ? "time" : "place"),
-    });
+    const proposal = await createProposal(getDb(), user.id, eventId, input);
     const message =
       proposal.status === "accepted"
         ? "Seu voto completou a maioria: o horário mudou."
@@ -118,16 +125,16 @@ export async function voteTimeAction(eventId: string, proposalId: string, vote: 
   return result;
 }
 
-export async function supportPlaceAction(eventId: string, proposalId: string, support: boolean): Promise<ActionState> {
+export async function supportAction(eventId: string, proposalId: string, support: boolean): Promise<ActionState> {
   const user = await requireMember();
-  const result = await runAction(() => supportPlaceProposal(getDb(), user.id, proposalId, support === true));
+  const result = await runAction(() => supportProposal(getDb(), user.id, proposalId, support === true));
   refresh(eventId);
   return result;
 }
 
-export async function decidePlaceAction(eventId: string, proposalId: string, accept: boolean): Promise<ActionState> {
+export async function decideAction(eventId: string, proposalId: string, accept: boolean): Promise<ActionState> {
   const user = await requireMember();
-  const result = await runAction(() => decidePlaceProposal(getDb(), user.id, proposalId, accept === true));
+  const result = await runAction(() => decideProposal(getDb(), user.id, proposalId, accept === true));
   refresh(eventId);
   return result;
 }

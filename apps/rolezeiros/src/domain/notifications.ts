@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "@/db";
 import { events, notifications, proposals, users } from "@/db/schema";
-import { formatTime } from "@/lib/time";
+import { formatLongDate, formatTime } from "@/lib/time";
 
 /* Avisos dentro do site (RF17): aparecem num pop-up até a pessoa dar ciente. */
 
@@ -23,6 +23,7 @@ export async function unseenNotices(db: DbOrTx, userId: string): Promise<Notice[
       eventId: notifications.eventId,
       eventTitle: events.title,
       field: proposals.field,
+      newDate: proposals.newDate,
       newTime: proposals.newTime,
       newPlace: proposals.newPlace,
       proposerName: proposer.displayName,
@@ -38,20 +39,24 @@ export async function unseenNotices(db: DbOrTx, userId: string): Promise<Notice[
   return rows.map((r) => {
     const role = `"${r.eventTitle ?? "rolê"}"`;
     const change =
-      r.field === "time" ? `horário para ${formatTime(r.newTime ?? "00:00")}` : `local para ${r.newPlace ?? ""}`;
+      r.field === "time"
+        ? `o horário para ${formatTime(r.newTime ?? "00:00")}`
+        : r.field === "date"
+          ? `a data para ${formatLongDate(r.newDate ?? "2000-01-01").toLowerCase()}${r.newTime ? ` às ${formatTime(r.newTime)}` : ""}`
+          : `o local para ${r.newPlace ?? ""}`;
     let text: string;
     switch (r.type) {
       case "proposal_opened":
-        text = `${r.proposerName ?? "Alguém"} propôs mudar o ${change} em ${role}. Vote!`;
+        text = `${r.proposerName ?? "Alguém"} propôs mudar ${change} em ${role}. Vote!`;
         break;
       case "proposal_accepted":
-        text = `Mudou: o ${change} em ${role} foi aprovado.`;
+        text = `Mudança aprovada em ${role}: ${change}.`;
         break;
       case "proposal_rejected":
-        text = `A proposta de mudar o ${change} em ${role} foi recusada.`;
+        text = `Mudança recusada em ${role}: ${change}.`;
         break;
       case "proposal_expired":
-        text = `Sua proposta de mudar o ${change} em ${role} expirou sem decisão.`;
+        text = `Sua proposta de mudar ${change} em ${role} expirou sem decisão.`;
         break;
       case "creator_transferred":
         text = `Agora você é quem manda em ${role}: o posto de criador passou para você. 👑`;

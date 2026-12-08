@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { decidePlaceAction, supportPlaceAction, voteTimeAction } from "@/app/actions/events";
+import { decideAction, supportAction, voteTimeAction } from "@/app/actions/events";
 import { AvatarStack } from "@/components/avatar";
 import { FormError } from "@/components/form-status";
 import type { ProposalView } from "@/domain/queries";
-import { formatTime } from "@/lib/time";
+import { formatLongDate, formatTime } from "@/lib/time";
+
+const FIELD_LABEL = { time: "🕒 Horário", place: "📍 Local", date: "📅 Data" };
 
 const STATUS = {
   open: { label: "Aberta", cls: "bg-accent-soft text-accent-strong" },
@@ -34,7 +36,12 @@ export function ProposalCard({
   const run = (fn: () => Promise<{ error?: string } | undefined>) =>
     startTransition(async () => setError((await fn())?.error));
 
-  const label = proposal.field === "time" ? `Chegar às ${formatTime(proposal.value)}` : proposal.value;
+  const label =
+    proposal.field === "time"
+      ? `Chegar às ${formatTime(proposal.value)}`
+      : proposal.field === "date"
+        ? `${formatLongDate(proposal.value)}${proposal.newTime ? `, às ${formatTime(proposal.newTime)}` : ""}`
+        : proposal.value;
   const status = STATUS[proposal.status];
 
   return (
@@ -42,7 +49,7 @@ export function ProposalCard({
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-            {proposal.field === "time" ? "🕒 Horário" : "📍 Local"} · por {proposal.proposedBy.displayName}
+            {FIELD_LABEL[proposal.field]} · por {proposal.proposedBy.displayName}
           </p>
           <p className="mt-0.5 break-words text-base font-bold">{label}</p>
         </div>
@@ -85,7 +92,7 @@ export function ProposalCard({
               {canVote && (
                 <button
                   disabled={pending}
-                  onClick={() => run(() => supportPlaceAction(eventId, proposal.id, proposal.viewerVote !== "for"))}
+                  onClick={() => run(() => supportAction(eventId, proposal.id, proposal.viewerVote !== "for"))}
                   className={`btn-sm flex-1 ${proposal.viewerVote === "for" ? "btn bg-ok text-white" : "btn-secondary"}`}
                   aria-pressed={proposal.viewerVote === "for"}
                 >
@@ -94,10 +101,10 @@ export function ProposalCard({
               )}
               {isCreator && (
                 <>
-                  <button disabled={pending} onClick={() => run(() => decidePlaceAction(eventId, proposal.id, true))} className="btn-primary btn-sm flex-1">
-                    Aceitar local
+                  <button disabled={pending} onClick={() => run(() => decideAction(eventId, proposal.id, true))} className="btn-primary btn-sm flex-1">
+                    {proposal.field === "date" ? "Aceitar data" : "Aceitar local"}
                   </button>
-                  <button disabled={pending} onClick={() => run(() => decidePlaceAction(eventId, proposal.id, false))} className="btn-danger btn-sm">
+                  <button disabled={pending} onClick={() => run(() => decideAction(eventId, proposal.id, false))} className="btn-danger btn-sm">
                     Recusar
                   </button>
                 </>

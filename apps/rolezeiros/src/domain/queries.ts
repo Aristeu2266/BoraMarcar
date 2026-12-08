@@ -93,8 +93,11 @@ async function withAttendees(db: DbOrTx, rows: (typeof events.$inferSelect)[], v
 
 export interface ProposalView {
   id: string;
-  field: "time" | "place";
+  field: "time" | "place" | "date";
+  /** Horário (HH:MM), local ou data (YYYY-MM-DD), conforme o campo. */
   value: string;
+  /** Só em proposta de data: horário novo que vem junto, ou null se o horário não muda. */
+  newTime: string | null;
   status: "open" | "accepted" | "rejected" | "expired";
   proposedBy: PersonSummary;
   createdAt: Date;
@@ -146,6 +149,7 @@ export async function eventDetail(db: DbOrTx, eventId: string, viewerId: string,
     .select({
       id: proposals.id,
       field: proposals.field,
+      newDate: proposals.newDate,
       newTime: proposals.newTime,
       newPlace: proposals.newPlace,
       status: proposals.status,
@@ -188,7 +192,8 @@ export async function eventDetail(db: DbOrTx, eventId: string, viewerId: string,
     return {
       id: p.id,
       field: p.field,
-      value: p.field === "time" ? toHHMM(p.newTime!) : p.newPlace!,
+      value: p.field === "time" ? toHHMM(p.newTime!) : p.field === "date" ? p.newDate! : p.newPlace!,
+      newTime: p.field === "date" && p.newTime ? toHHMM(p.newTime) : null,
       status: p.status,
       proposedBy: { id: p.proposerId, displayName: p.proposerName, avatarColor: p.proposerColor },
       createdAt: p.createdAt,
