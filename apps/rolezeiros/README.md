@@ -28,7 +28,7 @@ técnicas em [docs/adr](../../docs/adr/README.md).
 
 ```
 src/
-  app/            rotas (telas, Server Actions em app/actions, API de polling em app/api)
+  app/            rotas (telas, Server Actions em app/actions, APIs do chat, dos avisos e do tempo real em app/api)
     (auth)/       entrar, cadastro, aguardando
     (app)/        área do membro: início (calendário), rolês, perfil
     admin/        tela do admin

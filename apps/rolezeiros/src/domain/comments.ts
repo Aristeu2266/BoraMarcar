@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
 import { comments, events, users } from "@/db/schema";
 import { fail } from "./errors";
+import { publish } from "./live";
 import { isUuid } from "./shared";
 import { commentSchema, parseOrFail } from "./validation";
 
@@ -17,6 +18,7 @@ export async function postComment(db: DbOrTx, userId: string, eventId: string, b
     .limit(1);
   if (!event) fail("event_not_found", "Rolê não encontrado.");
   const [comment] = await db.insert(comments).values({ eventId, userId, body: text, createdAt: now }).returning();
+  await publish(db, { t: "chat", id: eventId });
   return comment;
 }
 

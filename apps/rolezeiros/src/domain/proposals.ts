@@ -3,6 +3,7 @@ import type { Db, DbOrTx } from "@/db";
 import { events, proposalVotes, proposals, type Proposal } from "@/db/schema";
 import { hasStarted, localNow, toHHMM } from "@/lib/time";
 import { fail } from "./errors";
+import { publish } from "./live";
 import { decideTimeProposal, pickWinner } from "./majority";
 import { assertAttendee, assertNotStarted, attendeeIds, isUuid, lockEvent, notify } from "./shared";
 import { dateSchema, parseOrFail, placeSchema, timeSchema } from "./validation";
@@ -62,6 +63,7 @@ export async function expireDueProposals(db: DbOrTx, now = new Date(), eventId?:
   for (const p of expired) {
     await notify(db, [p.proposedBy], "proposal_expired", { eventId: p.eventId, proposalId: p.id });
   }
+  for (const id of new Set(expired.map((p) => p.eventId))) await publish(db, { t: "event", id });
   return expired.length;
 }
 

@@ -4,12 +4,14 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { postCommentAction } from "@/app/actions/events";
 import { Avatar } from "@/components/avatar";
 import { FormError } from "@/components/form-status";
+import { useLive } from "@/hooks/use-live";
 import type { ChatMessage } from "@/domain/comments";
 import { formatInstant } from "@/lib/time";
 
-const POLL_MS = 5_000;
+// Mensagens novas chegam pelo tempo real (docs/adr/020); a consulta periódica fica só de garantia.
+const POLL_MS = 30_000;
 
-/** Chat do rolê com consulta a cada 5 s enquanto a aba está visível (docs/adr/009). */
+/** Chat do rolê: atualiza na hora pelo tempo real, com consulta a cada 30 s de garantia (docs/adr/020). */
 export function Chat({ eventId, viewerId, initial }: { eventId: string; viewerId: string; initial: ChatMessage[] }) {
   const [messages, setMessages] = useState(initial);
   const [text, setText] = useState("");
@@ -34,6 +36,10 @@ export function Chat({ eventId, viewerId, initial }: { eventId: string; viewerId
       // sem rede: tenta de novo na próxima rodada
     }
   };
+
+  useLive((e) => {
+    if ((e.t === "chat" && e.id === eventId) || e.t === "resync") fetchNew();
+  });
 
   useEffect(() => {
     const timer = setInterval(() => {

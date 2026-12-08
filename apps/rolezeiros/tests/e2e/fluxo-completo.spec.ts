@@ -119,6 +119,8 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await biaPage.getByRole("link", { name: new RegExp(`Churras ${suffix}`) }).first().click();
     await biaPage.getByRole("button", { name: /Eu vou/ }).click();
     await expect(biaPage.getByText("2 confirmados")).toBeVisible();
+    // Tempo real: a Ana, parada na tela do rolê, vê a Bia entrar sem recarregar.
+    await expect(anaPage.getByText("2 confirmados")).toBeVisible();
 
     await biaPage.getByRole("button", { name: /Chegada às 18h/ }).click();
     await biaPage.getByLabel("Novo horário de chegada").fill("20:00");
@@ -129,20 +131,24 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await expect(biaPage.getByText("Precisa de 2 de 2 para decidir.")).toBeVisible();
   });
 
-  await test.step("Ana recebe o aviso, vota a favor e o horário muda", async () => {
-    await anaPage.goto("");
+  await test.step("Ana recebe o aviso na hora, vota a favor e o horário muda", async () => {
+    // Sem recarregar: o pop-up abre e a proposta aparece na tela do rolê.
     await expect(anaPage.getByText(/propôs mudar o horário para 20h/)).toBeVisible();
     await anaPage.getByRole("button", { name: "Ok, entendi" }).click();
-    await anaPage.goto(eventUrl);
+    await expect(anaPage.getByText("Chegar às 20h")).toBeVisible();
     await anaPage.getByRole("button", { name: /A favor/ }).click();
     await expect(anaPage.getByText("Chegada às 20h")).toBeVisible();
+    await expect(biaPage.getByText("Chegada às 20h")).toBeVisible(); // a Bia vê a mudança sem recarregar
   });
 
   await test.step("chat entre as duas", async () => {
+    // O aviso de "mudança aprovada" abre na hora para a Ana também.
+    await expect(anaPage.getByText(/Mudança aprovada/)).toBeVisible();
+    await anaPage.getByRole("button", { name: "Ok, entendi" }).click();
     await anaPage.getByLabel("Mensagem").fill("Fechado, 20h então!");
     await anaPage.getByRole("button", { name: "Enviar" }).click();
-    await biaPage.goto(eventUrl);
-    await expect(biaPage.getByText("Fechado, 20h então!")).toBeVisible();
+    // Chega na hora para a Bia, que está com a tela aberta (a consulta de garantia é de 30 s).
+    await expect(biaPage.getByText("Fechado, 20h então!")).toBeVisible({ timeout: 5_000 });
   });
 
   await test.step("criador sai e a coroa passa para a Bia", async () => {

@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { markNoticesSeenAction } from "@/app/actions/notices";
 import type { Notice } from "@/domain/notifications";
+import { useLive } from "@/hooks/use-live";
 
-const POLL_MS = 30_000;
+// Avisos novos chegam pelo tempo real (docs/adr/020); a consulta periódica fica só de garantia.
+const POLL_MS = 60_000;
 
-/** Pop-up de avisos (RF17): abre ao entrar se houver pendências e consulta novidades a cada 30 s. */
+/** Pop-up de avisos (RF17): abre ao entrar se houver pendências e quando chega aviso novo. */
 export function NoticesPopup({ initial }: { initial: Notice[] }) {
   const [notices, setNotices] = useState(initial);
   const [open, setOpen] = useState(initial.length > 0);
@@ -16,25 +18,32 @@ export function NoticesPopup({ initial }: { initial: Notice[] }) {
   // Ids já dispensados: uma consulta que volte antes do servidor gravar o "ciente" não reabre o pop-up.
   const dismissed = useRef(new Set<number>());
 
+  const check = useCallback(async () => {
+    try {
+      const res = await fetch("/rolezeiros/api/avisos", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { notices: Notice[] };
+      const fresh = data.notices.filter((n) => !dismissed.current.has(n.id));
+      setNotices((current) => {
+        const known = new Set(current.map((n) => n.id));
+        if (fresh.some((n) => !known.has(n.id))) setOpen(true);
+        return fresh;
+      });
+    } catch {
+      // sem rede: tenta de novo na próxima rodada
+    }
+  }, []);
+
+  useLive((e) => {
+    if (e.t === "notice" || e.t === "resync") check();
+  });
+
   useEffect(() => {
-    const timer = setInterval(async () => {
-      if (document.hidden) return;
-      try {
-        const res = await fetch("/rolezeiros/api/avisos", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = (await res.json()) as { notices: Notice[] };
-        const fresh = data.notices.filter((n) => !dismissed.current.has(n.id));
-        setNotices((current) => {
-          const known = new Set(current.map((n) => n.id));
-          if (fresh.some((n) => !known.has(n.id))) setOpen(true);
-          return fresh;
-        });
-      } catch {
-        // sem rede: tenta de novo na próxima rodada
-      }
+    const timer = setInterval(() => {
+      if (!document.hidden) check();
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, []);
+  }, [check]);
 
   useEffect(() => {
     const dialog = dialogRef.current;

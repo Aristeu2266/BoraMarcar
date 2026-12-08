@@ -3,6 +3,7 @@ import type { Db } from "@/db";
 import { attendances, events } from "@/db/schema";
 import { hasStarted, toHHMM } from "@/lib/time";
 import { fail } from "./errors";
+import { publish } from "./live";
 import { evaluateTimeProposals, removeVotesOfLeaver } from "./proposals";
 import { assertNotStarted, attendeeIds, lockEvent, notify } from "./shared";
 import {
@@ -42,6 +43,7 @@ export async function createEvent(db: Db, userId: string, input: NewEventInput, 
       .returning();
     // O criador entra com presença marcada.
     await tx.insert(attendances).values({ eventId: event.id, userId, joinedAt: now });
+    await publish(tx, { t: "event", id: event.id });
     return event;
   });
 }

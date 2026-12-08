@@ -2,21 +2,30 @@
 # SITE_ADDRESS vem do .env: "arist.eu" em produção (HTTPS automático via
 # Let's Encrypt) ou "http://localhost" para rodar na máquina.
 {$SITE_ADDRESS:http://localhost} {
-	encode zstd gzip
-
 	header {
 		-Server
 		X-Content-Type-Options nosniff
 	}
 
+	# Tempo real do Rolezeiros (Server-Sent Events, docs/adr/020): sem compressão, que
+	# seguraria as mensagens num buffer. Vem antes do handle geral do Rolezeiros.
+	@rolezeiros_ao_vivo path /rolezeiros/api/ao-vivo
+	handle @rolezeiros_ao_vivo {
+		reverse_proxy rolezeiros:3000 {
+			flush_interval -1
+		}
+	}
+
 	# Rolezeiros: o Next usa basePath /rolezeiros, então o caminho passa inteiro.
 	@rolezeiros path /rolezeiros /rolezeiros/*
 	handle @rolezeiros {
+		encode zstd gzip
 		reverse_proxy rolezeiros:3000
 	}
 
 	# Raiz: página em branco por enquanto.
 	handle {
+		encode zstd gzip
 		root * /srv/site
 		file_server
 	}

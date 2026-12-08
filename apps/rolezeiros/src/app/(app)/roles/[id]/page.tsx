@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { recentComments } from "@/domain/comments";
 import { eventDetail } from "@/domain/queries";
 import { Avatar } from "@/components/avatar";
+import { LiveRefresh } from "@/components/live-refresh";
 import { requireMember } from "@/lib/auth/current";
 import { formatInstant, localNow } from "@/lib/time";
 import { Chat } from "./chat";
@@ -30,6 +31,7 @@ export default async function EventPage({ params }: Params) {
 
   return (
     <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start lg:gap-8 lg:space-y-0">
+      <LiveRefresh eventId={event.id} />
       <div className="min-w-0 space-y-5">
         {event.started && (
           <p className="rounded-xl bg-surface-2 px-3 py-2 text-sm text-muted">

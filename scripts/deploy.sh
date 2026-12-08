@@ -46,6 +46,13 @@ echo "Código em $(git log -1 --format='%h %s')"
 
 # --wait espera os containers ficarem saudáveis (healthcheck do Dockerfile) e falha se não ficarem.
 docker compose up -d --build --remove-orphans --wait --wait-timeout 300
+
+# O Caddyfile entra no container por bind mount de arquivo. O git troca o arquivo por um novo
+# (outro inode), então o container continuaria vendo o antigo: reinicia o Caddy quando ele muda.
+if ! git diff --quiet "$current" HEAD -- caddy/; then
+  echo "Caddyfile mudou: reiniciando o Caddy"
+  docker compose restart caddy
+fi
 docker image prune -f > /dev/null
 
 echo "Deploy concluído: $(git rev-parse --short HEAD)"

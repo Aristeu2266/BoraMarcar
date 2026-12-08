@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getDb } from "@/db";
 import { unseenNotices } from "@/domain/notifications";
 import { Avatar } from "@/components/avatar";
+import { LiveUpdates } from "@/components/live-updates";
 import { NoticesPopup } from "@/components/notices-popup";
 import { requireMember } from "@/lib/auth/current";
 
@@ -27,6 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </header>
       <main className="flex-1 px-4 py-5">{children}</main>
       <NoticesPopup initial={notices} />
+      <LiveUpdates />
     </div>
   );
 }
