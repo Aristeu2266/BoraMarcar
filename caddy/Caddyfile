@@ -26,3 +26,10 @@
 		format console
 	}
 }
+
+# www: só redireciona para o endereço principal, mantendo o caminho.
+# WWW_ADDRESS vem do .env: "www.arist.eu" em produção (o Caddy também emite
+# o certificado do www). Local, o padrão www.localhost não atrapalha nada.
+{$WWW_ADDRESS:http://www.localhost} {
+	redir {$APP_URL:http://localhost}{uri} permanent
+}

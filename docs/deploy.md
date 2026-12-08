@@ -1,7 +1,7 @@
 # Deploy
 
-Qualquer servidor Linux com Docker serve: o provedor ainda está em aberto ([ADR-005](adr/005-hospedagem.md)).
-O passo a passo abaixo vale para AWS Lightsail/EC2, Oracle Cloud, Hostinger ou qualquer VPS.
+Hoje o site roda num AWS Lightsail de 2 GB em Ohio ([ADR-005](adr/005-hospedagem.md)), mas qualquer servidor
+Linux com Docker serve: o passo a passo abaixo vale para Lightsail/EC2, Oracle Cloud, Hostinger ou qualquer VPS.
 
 ## Requisitos do servidor
 - Ubuntu 24.04 (ou similar), x86 ou ARM.
@@ -11,6 +11,7 @@ O passo a passo abaixo vale para AWS Lightsail/EC2, Oracle Cloud, Hostinger ou q
 ## 1. DNS (Hostinger)
 No painel da Hostinger, em DNS do domínio `arist.eu`:
 - registro **A** de `@` apontando para o IP público do servidor (TTL 300);
+- registro **CNAME** de `www` apontando para `arist.eu` (o Caddy redireciona o www para o endereço principal);
 - opcional: **AAAA** se o servidor tiver IPv6.
 
 Confira com `dig +short arist.eu` antes de subir o Caddy: ele só emite o certificado quando o DNS já aponta para o servidor.
@@ -37,8 +38,9 @@ nano .env
 No `.env` de produção:
 ```sh
 SITE_ADDRESS=arist.eu
+WWW_ADDRESS=www.arist.eu
 APP_URL=https://arist.eu
-POSTGRES_PASSWORD=<openssl rand -base64 24>
+POSTGRES_PASSWORD=<openssl rand -hex 24>
 ADMIN_PASSWORD=<senha forte que você vai compartilhar com quem administra>
 HTTP_PORT=80
 HTTPS_PORT=443
@@ -47,7 +49,11 @@ HTTPS_PORT=443
 docker compose up -d --build
 docker compose logs -f rolezeiros   # espere "[setup] admin criado" e "Ready"
 ```
+Use `-hex` e não `-base64`: a senha do Postgres entra sem escape na `DATABASE_URL`, e `/`, `+`, `@`, `:`, `#` ou `?`
+quebram a conexão com o banco.
+
 Abra `https://arist.eu/rolezeiros`, entre como `admin` e troque a senha pela tela do admin.
+`https://www.arist.eu` deve redirecionar para `https://arist.eu`.
 
 > Em máquinas pequenas o `next build` dentro do Docker pode ficar lento. Se apertar, gere a imagem no
 > GitHub Actions ou na sua máquina e envie para um registry (GHCR); aí o servidor só faz `docker compose pull`.
@@ -89,6 +95,9 @@ O workflow `.github/workflows/deploy.yml` entra por SSH com uma chave que só po
 
 **No servidor** (SSH como `ubuntu`):
 ```sh
+# 0. Uma vez só: traz o scripts/deploy.sh para o servidor. A partir daqui o próprio deploy faz o pull.
+cd /opt/arist.eu && git pull --ff-only
+
 # 1. Gera um par de chaves só para o deploy (sem senha, porque o GitHub vai usar sozinho)
 ssh-keygen -t ed25519 -N "" -C "github-actions-deploy" -f ~/deploy_actions
 
@@ -113,6 +122,7 @@ rm ~/deploy_actions ~/deploy_actions.pub
 Teste em Actions > Deploy > Run workflow. O servidor precisa estar na branch `main`, sem arquivos versionados
 editados, e com o `git fetch` funcionando sem senha (a deploy key de leitura do GitHub já resolve).
 
-**Proteção da main** (Settings > Rules > Rulesets > New branch ruleset), alvo `main`:
+**Proteção da main** (Settings > Rules > Rulesets > New branch ruleset), alvo `main`, já ativa:
 exigir pull request, exigir os checks `Rolezeiros (lint, tipos, testes, build, e2e)` e `Imagem Docker e Compose`,
-bloquear force push e exclusão. Em repositório privado isso exige GitHub Pro ou repositório público.
+bloquear force push e exclusão, sem lista de bypass. No plano grátis do GitHub isso só existe em repositório
+público (no privado, exige GitHub Pro), por isso o repositório é público.
