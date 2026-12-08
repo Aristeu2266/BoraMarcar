@@ -19,7 +19,7 @@ rolê só quando a pessoa recarregava. Na prática:
 | **SSE + LISTEN/NOTIFY** (escolhida) | Funciona numa rota comum do Next, por HTTP normal; o Postgres que já existe faz o papel de barramento; o navegador reconecta sozinho | Só servidor → cliente (as escritas continuam pelas server actions, o que basta); uma conexão aberta por aba |
 
 ## Decisão
-- **Publicar:** as regras de domínio chamam `publish()` (`pg_notify('rolezeiros', json)`) dentro da própria
+- **Publicar:** as regras de domínio chamam `publish()` (`pg_notify('boramarcar', json)`) dentro da própria
   transação. O Postgres só entrega no commit: regra que falha não avisa ninguém, e o aviso nunca chega antes
   do dado estar gravado. `lockEvent` publica `{t:"event"}` (toda escrita num rolê passa por ele), `notify`
   publica `{t:"notice", users}`, o chat publica `{t:"chat"}` e o calendário `{t:"calendar"}`.
@@ -33,7 +33,7 @@ rolê só quando a pessoa recarregava. Na prática:
   chat busca as mensagens novas e o pop-up busca os avisos. Ao reconectar ou ao voltar para a aba, todo mundo
   busca de novo, para cobrir o que passou durante a queda.
 - **Garantia:** o chat continua consultando a cada 30 s e os avisos a cada 60 s, caso o stream caia sem o navegador perceber.
-- **Proxy:** no Caddy, `/rolezeiros/api/ao-vivo` fica fora do `encode` (a compressão segura bytes num buffer) e com
+- **Proxy:** no Caddy, `/boramarcar/api/ao-vivo` fica fora do `encode` (a compressão segura bytes num buffer) e com
   `flush_interval -1`. A resposta também manda `Cache-Control: no-transform`, que desliga a compressão do Next.
   O `scripts/deploy.sh` passa a reiniciar o Caddy quando o Caddyfile muda, porque o bind mount de arquivo continuaria
   mostrando a versão antiga.

@@ -20,12 +20,12 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      rolezeiros:
+      boramarcar:
         condition: service_healthy
 
-  rolezeiros:
+  boramarcar:
     build:
-      context: ./apps/rolezeiros
+      context: ./apps/boramarcar
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-rolezeiros}:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@db:5432/${POSTGRES_DB:-rolezeiros}

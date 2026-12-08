@@ -7,7 +7,7 @@ O Next.js 16 traz o modo Cache Components (`cacheComponents` + `partialPrefetchi
 uma "casca" estática e exige que toda leitura de cookie fique atrás de `<Suspense>` ou de `use cache: private`.
 
 ## Decisão
-Desligado. Toda tela do Rolezeiros depende da sessão e de dados que mudam o tempo todo (votos, chat,
+Desligado. Toda tela do BoraMarcar depende da sessão e de dados que mudam o tempo todo (votos, chat,
 presença), então quase nada seria estático. O modelo clássico, em que a página que lê cookie é
 renderizada por requisição e as Server Actions chamam `revalidatePath`, é mais simples de explicar e testar.
 

@@ -29,14 +29,14 @@ O objetivo agora é que **tudo que entra na main vá para o ar sozinho**. Isso s
 - `scripts/deploy.sh`: trava com `flock` (um deploy por vez), confere que o SHA está na `origin/main`, ignora SHAs
   mais velhos que o atual, avança só por fast-forward e roda `docker compose up -d --build --remove-orphans --wait`.
   O `--wait` usa o healthcheck do Dockerfile: se o app não ficar saudável, o deploy fica vermelho no GitHub.
-- No fim, o workflow confere `https://arist.eu/rolezeiros/entrar` de fora.
+- No fim, o workflow confere `https://arist.eu/boramarcar/entrar` de fora.
 - `concurrency` sem cancelamento: dois merges seguidos geram dois deploys em fila, nunca um cortado no meio.
 - Nenhuma action de terceiros: só `ssh` e `curl`, que já vêm no runner. Menos código de fora com acesso aos secrets.
 
 ## Proteção da main
 Regra (ruleset) ativa na `main`, sem exceções (nem para o dono do repositório):
 - exigir pull request (0 aprovações: sou o único dev e o GitHub não deixa aprovar o próprio PR);
-- exigir os checks do CI verdes: `Rolezeiros (lint, tipos, testes, build, e2e)` e `Imagem Docker e Compose`;
+- exigir os checks do CI verdes: `BoraMarcar (lint, tipos, testes, build, e2e)` e `Imagem Docker e Compose`;
 - bloquear force push e exclusão da branch.
 
 No plano grátis o GitHub só oferece rulesets em repositório **público** (no privado, exige GitHub Pro).
