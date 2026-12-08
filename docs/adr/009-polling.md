@@ -1,6 +1,6 @@
 # ADR-009: Chat e avisos por consulta periódica
 
-**Status:** aceita
+**Status:** substituída pela [ADR-020](020-tempo-real-com-sse-e-listen-notify.md)
 
 ## Opções
 1. A página pergunta ao servidor de tempos em tempos (polling).

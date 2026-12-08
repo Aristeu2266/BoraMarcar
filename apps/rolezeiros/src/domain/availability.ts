@@ -3,6 +3,7 @@ import type { DbOrTx } from "@/db";
 import { availabilities, events, users } from "@/db/schema";
 import { localNow, toHHMM } from "@/lib/time";
 import { fail } from "./errors";
+import { publish } from "./live";
 import { dateSchema, parseOrFail, timeSchema } from "./validation";
 
 /* Calendário geral de disponibilidade (RF04, RF05). Não tem ligação direta com rolês. */
@@ -20,11 +21,13 @@ export async function setAvailability(
     .insert(availabilities)
     .values({ userId, day, availableFrom })
     .onConflictDoUpdate({ target: [availabilities.userId, availabilities.day], set: { availableFrom } });
+  await publish(db, { t: "calendar" });
 }
 
 export async function clearAvailability(db: DbOrTx, userId: string, dayInput: string) {
   const day = parseOrFail(dateSchema, dayInput);
   await db.delete(availabilities).where(and(eq(availabilities.userId, userId), eq(availabilities.day, day)));
+  await publish(db, { t: "calendar" });
 }
 
 export interface DayAvailability {

@@ -13,7 +13,7 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [006](006-calendario-feito-a-mao.md) | Calendário feito à mão | aceita |
 | [007](007-aprovacao-e-admin.md) | Aprovação por status e admin separado | aceita |
 | [008](008-regras-de-votacao.md) | Regras de votação no servidor, com trava e expiração na leitura | aceita (em parte substituída pela 017) |
-| [009](009-polling.md) | Chat e avisos por consulta periódica | aceita |
+| [009](009-polling.md) | Chat e avisos por consulta periódica | substituída pela 020 |
 | [010](010-avatar-iniciais.md) | Avatar com iniciais, sem upload | aceita |
 | [011](011-sem-cache-components.md) | Next.js 16 sem Cache Components | aceita |
 | [012](012-datas-e-fuso.md) | Datas sem fuso e fuso fixo de São Paulo | aceita |
@@ -24,3 +24,4 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [017](017-voto-de-quem-propoe-e-propostas-repetidas.md) | Voto a favor livre, voto automático de quem propõe e propostas repetidas | aceita |
 | [018](018-tema-escuro-por-cookie.md) | Tema escuro por padrão, escolhido no perfil e guardado em cookie | aceita |
 | [019](019-mudanca-de-data.md) | Data do rolê pode mudar, por proposta decidida pelo criador | aceita |
+| [020](020-tempo-real-com-sse-e-listen-notify.md) | Tempo real com Server-Sent Events e LISTEN/NOTIFY do Postgres | aceita |

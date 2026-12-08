@@ -3,6 +3,7 @@ import type { DbOrTx } from "@/db";
 import { attendances, events, notifications, type Event } from "@/db/schema";
 import { hasStarted } from "@/lib/time";
 import { fail } from "./errors";
+import { publish } from "./live";
 
 /**
  * Carrega o rolê travando a linha (SELECT ... FOR UPDATE).
@@ -25,6 +26,8 @@ export async function lockEvent(tx: DbOrTx, eventId: string): Promise<Event> {
     .for("update")
     .limit(1);
   if (!event) fail("event_not_found", "Rolê não encontrado.");
+  // Quem trava o rolê vai mudá-lo: avisa as telas abertas (entregue só no commit, docs/adr/020).
+  await publish(tx, { t: "event", id: eventId });
   return event;
 }
 
@@ -63,6 +66,7 @@ export async function notify(
   await tx.insert(notifications).values(
     unique.map((userId) => ({ userId, type, eventId: refs.eventId, proposalId: refs.proposalId ?? null })),
   );
+  await publish(tx, { t: "notice", users: unique });
 }
 
 /** Usado para conferir se ids recebidos da interface existem (defensivo). */
