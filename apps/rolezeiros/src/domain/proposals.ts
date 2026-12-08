@@ -5,7 +5,12 @@ import { hasStarted, localNow, toHHMM } from "@/lib/time";
 import { fail } from "./errors";
 import { decideTimeProposal, pickWinner } from "./majority";
 import { assertAttendee, assertNotStarted, attendeeIds, isUuid, lockEvent, notify } from "./shared";
-import { parseOrFail, placeSchema, timeSchema } from "./validation";
+import { dateSchema, parseOrFail, placeSchema, timeSchema } from "./validation";
+
+export type ProposalInput =
+  | { field: "time"; value: string }
+  | { field: "place"; value: string }
+  | { field: "date"; date: string; time?: string | null };
 
 /*
  * Propostas de mudança (RF10 a RF13). Regras:
@@ -14,7 +19,9 @@ import { parseOrFail, placeSchema, timeSchema } from "./validation";
  * - horário: voto a favor ou contra, em quantas propostas quiser, mas nunca os dois na mesma;
  *   mais de 50% dos presentes decide, e a aprovada encerra as outras de horário. Se mais de uma
  *   passar de 50% ao mesmo tempo, vence a com mais votos a favor e, no empate, o horário mais cedo;
- * - local: apoio em quantas quiser, só indicativo; o criador aceita ou recusa;
+ * - local e data: apoio em quantas quiser, só indicativo; o criador aceita ou recusa. A proposta de
+ *   data pode trazer um horário novo junto; aceitar uma data encerra as outras de data e de horário
+ *   abertas, que foram pensadas para o dia antigo (docs/adr/019);
  * - proposta aberta expira quando o rolê começa (calculado na leitura, docs/adr/008).
  */
 
@@ -62,7 +69,7 @@ export async function createProposal(
   db: Db,
   userId: string,
   eventId: string,
-  input: { field: "time"; value: string } | { field: "place"; value: string },
+  input: ProposalInput,
   now = new Date(),
 ) {
   return db.transaction(async (tx) => {
@@ -73,16 +80,26 @@ export async function createProposal(
       fail("sole_attendee", "Você é o único presente: altere direto, sem proposta.");
     }
 
-    let values: { newTime: string | null; newPlace: string | null };
+    let values: { newDate: string | null; newTime: string | null; newPlace: string | null };
     if (input.field === "time") {
       const newTime = parseOrFail(timeSchema, input.value);
       if (newTime === toHHMM(event.arrivalTime)) fail("same_value", "Esse já é o horário do rolê.");
       if (hasStarted(event.date, newTime, now)) fail("in_the_past", "Esse horário já passou.");
-      values = { newTime, newPlace: null };
-    } else {
+      values = { newDate: null, newTime, newPlace: null };
+    } else if (input.field === "place") {
       const newPlace = parseOrFail(placeSchema, input.value);
       if (samePlace(newPlace, event.place)) fail("same_value", "Esse já é o local do rolê.");
-      values = { newTime: null, newPlace };
+      values = { newDate: null, newTime: null, newPlace };
+    } else {
+      const newDate = parseOrFail(dateSchema, input.date);
+      let newTime = input.time ? parseOrFail(timeSchema, input.time) : null;
+      if (newTime === toHHMM(event.arrivalTime)) newTime = null; // mesmo horário: só a data muda
+      if (newDate === event.date) {
+        if (newTime === null) fail("same_value", "Essa já é a data do rolê.");
+        fail("same_value", "A data é a mesma: para mudar só o horário, proponha pelo horário.");
+      }
+      if (hasStarted(newDate, newTime ?? event.arrivalTime, now)) fail("in_the_past", "Essa data e horário já passaram.");
+      values = { newDate, newTime, newPlace: null };
     }
 
     // Já existe proposta aberta com esse valor? Conta o voto a favor nela em vez de abrir outra.
@@ -90,9 +107,11 @@ export async function createProposal(
       .select()
       .from(proposals)
       .where(and(eq(proposals.eventId, eventId), eq(proposals.field, input.field), eq(proposals.status, "open")));
-    const existing = open.find((p) =>
-      input.field === "time" ? toHHMM(p.newTime!) === values.newTime : samePlace(p.newPlace!, values.newPlace!),
-    );
+    const existing = open.find((p) => {
+      if (input.field === "time") return toHHMM(p.newTime!) === values.newTime;
+      if (input.field === "place") return samePlace(p.newPlace!, values.newPlace!);
+      return p.newDate === values.newDate && (p.newTime ? toHHMM(p.newTime) : null) === values.newTime;
+    });
 
     const proposal =
       existing ??
@@ -227,10 +246,11 @@ export async function voteOnTimeProposal(
   });
 }
 
-export async function supportPlaceProposal(db: Db, userId: string, proposalId: string, support: boolean, now = new Date()) {
+/** Apoiar (ou deixar de apoiar) uma proposta de local ou de data. Só orienta: quem decide é o criador. */
+export async function supportProposal(db: Db, userId: string, proposalId: string, support: boolean, now = new Date()) {
   return db.transaction(async (tx) => {
     const { proposal, event } = await lockProposal(tx, proposalId);
-    if (proposal.field !== "place") fail("wrong_field", "Essa proposta não é de local.");
+    if (proposal.field === "time") fail("wrong_field", "Proposta de horário é por votação, não por apoio.");
     assertOpen(proposal);
     assertNotStarted(event, now);
     await assertAttendee(tx, event.id, userId);
@@ -247,36 +267,50 @@ export async function supportPlaceProposal(db: Db, userId: string, proposalId: s
   });
 }
 
-export async function decidePlaceProposal(db: Db, userId: string, proposalId: string, accept: boolean, now = new Date()) {
+/** O criador aceita ou recusa uma proposta de local ou de data. */
+export async function decideProposal(db: Db, userId: string, proposalId: string, accept: boolean, now = new Date()) {
   return db.transaction(async (tx) => {
     const { proposal, event } = await lockProposal(tx, proposalId);
-    if (proposal.field !== "place") fail("wrong_field", "Essa proposta não é de local.");
+    if (proposal.field === "time") fail("wrong_field", "Proposta de horário é decidida pela maioria.");
     assertOpen(proposal);
     assertNotStarted(event, now);
-    if (event.creatorId !== userId) fail("not_creator", "Só quem criou o rolê decide o local.");
+    if (event.creatorId !== userId) {
+      fail("not_creator", proposal.field === "place" ? "Só quem criou o rolê decide o local." : "Só quem criou o rolê decide a data.");
+    }
 
     const attendees = await attendeeIds(tx, event.id);
     const others = attendees.filter((id) => id !== userId);
-    if (accept) {
-      await tx.update(events).set({ place: proposal.newPlace! }).where(eq(events.id, event.id));
-      await tx.update(proposals).set({ status: "accepted", resolvedAt: now }).where(eq(proposals.id, proposalId));
-      // Aceitar um local encerra as outras propostas de local abertas.
-      await tx
-        .update(proposals)
-        .set({ status: "rejected", resolvedAt: now })
-        .where(
-          and(
-            eq(proposals.eventId, event.id),
-            eq(proposals.field, "place"),
-            eq(proposals.status, "open"),
-            ne(proposals.id, proposalId),
-          ),
-        );
-      await notify(tx, others, "proposal_accepted", { eventId: event.id, proposalId });
-    } else {
+    if (!accept) {
       await tx.update(proposals).set({ status: "rejected", resolvedAt: now }).where(eq(proposals.id, proposalId));
       await notify(tx, others, "proposal_rejected", { eventId: event.id, proposalId });
+      return;
     }
+
+    if (proposal.field === "place") {
+      await tx.update(events).set({ place: proposal.newPlace! }).where(eq(events.id, event.id));
+    } else {
+      const arrivalTime = proposal.newTime ?? event.arrivalTime;
+      if (hasStarted(proposal.newDate!, arrivalTime, now)) {
+        fail("in_the_past", "Essa data e horário já passaram: recuse a proposta.");
+      }
+      await tx.update(events).set({ date: proposal.newDate!, arrivalTime }).where(eq(events.id, event.id));
+    }
+    await tx.update(proposals).set({ status: "accepted", resolvedAt: now }).where(eq(proposals.id, proposalId));
+    // Aceitar encerra as outras do mesmo campo. Uma data nova também encerra as de horário,
+    // porque foram pensadas para o dia antigo.
+    const closes = proposal.field === "place" ? (["place"] as const) : (["date", "time"] as const);
+    await tx
+      .update(proposals)
+      .set({ status: "rejected", resolvedAt: now })
+      .where(
+        and(
+          eq(proposals.eventId, event.id),
+          inArray(proposals.field, [...closes]),
+          eq(proposals.status, "open"),
+          ne(proposals.id, proposalId),
+        ),
+      );
+    await notify(tx, others, "proposal_accepted", { eventId: event.id, proposalId });
   });
 }
 

@@ -73,7 +73,7 @@ export async function changeEventDirectly(
   db: Db,
   userId: string,
   eventId: string,
-  input: { arrivalTime?: string; place?: string },
+  input: { date?: string; arrivalTime?: string; place?: string },
   now = new Date(),
 ) {
   return db.transaction(async (tx) => {
@@ -81,12 +81,14 @@ export async function changeEventDirectly(
     assertNotStarted(event, now);
     if (event.creatorId !== userId) fail("not_creator", "Só quem criou o rolê pode alterar direto.");
     const attendees = await attendeeIds(tx, eventId);
-    if (attendees.length > 1) fail("needs_vote", "Já tem mais gente no rolê: abra uma proposta para votação.");
+    if (attendees.length > 1) fail("needs_vote", "Já tem mais gente no rolê: abra uma proposta.");
 
-    const patch: { arrivalTime?: string; place?: string } = {};
-    if (input.arrivalTime !== undefined) {
-      const arrivalTime = parseOrFail(timeSchema, input.arrivalTime);
-      if (hasStarted(event.date, arrivalTime, now)) fail("in_the_past", "Esse horário já passou.");
+    const patch: { date?: string; arrivalTime?: string; place?: string } = {};
+    const date = input.date !== undefined ? parseOrFail(dateSchema, input.date) : event.date;
+    const arrivalTime = input.arrivalTime !== undefined ? parseOrFail(timeSchema, input.arrivalTime) : toHHMM(event.arrivalTime);
+    if (date !== event.date || arrivalTime !== toHHMM(event.arrivalTime)) {
+      if (hasStarted(date, arrivalTime, now)) fail("in_the_past", "Essa data e horário já passaram.");
+      if (date !== event.date) patch.date = date;
       if (arrivalTime !== toHHMM(event.arrivalTime)) patch.arrivalTime = arrivalTime;
     }
     if (input.place !== undefined) {

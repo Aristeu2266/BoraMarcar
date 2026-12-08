@@ -87,8 +87,7 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await modal.getByRole("radio", { name: "A partir das" }).click();
     await modal.getByLabel("Horário a partir do qual está livre").fill("23:30");
     await modal.getByRole("button", { name: "Confirmar" }).click();
-    await expect(modal.getByText("(você)")).toBeVisible();
-    await expect(modal.getByText("a partir das 23h30")).toBeVisible();
+    await expect(modal.getByRole("listitem").filter({ hasText: "(você)" })).toContainText("a partir das 23h30");
     await expect(modal.getByRole("button", { name: "Mudar horário" })).toBeVisible();
     await modal.getByRole("button", { name: "Fechar" }).click();
 
@@ -121,9 +120,9 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await biaPage.getByRole("button", { name: /Eu vou/ }).click();
     await expect(biaPage.getByText("2 confirmados")).toBeVisible();
 
-    await biaPage.getByText("Propor mudança de horário ou local").click();
+    await biaPage.getByRole("button", { name: /Chegada às 18h/ }).click();
     await biaPage.getByLabel("Novo horário de chegada").fill("20:00");
-    await biaPage.getByRole("button", { name: "Abrir proposta" }).click();
+    await biaPage.getByRole("button", { name: "Propor" }).click();
     await expect(biaPage.getByText("Chegar às 20h")).toBeVisible();
     // Quem propõe já entra votando a favor.
     await expect(biaPage.getByRole("button", { name: /A favor/ })).toHaveAttribute("aria-pressed", "true");

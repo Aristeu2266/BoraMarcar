@@ -9,7 +9,7 @@ import { users } from "../src/db/schema";
 import { setAvailability } from "../src/domain/availability";
 import { postComment } from "../src/domain/comments";
 import { createEvent, joinEvent } from "../src/domain/events";
-import { createProposal, supportPlaceProposal, voteOnTimeProposal } from "../src/domain/proposals";
+import { createProposal, supportProposal, voteOnTimeProposal } from "../src/domain/proposals";
 import { hashPassword } from "../src/lib/auth/password";
 import { addDays, localNow } from "../src/lib/time";
 
@@ -57,7 +57,7 @@ async function main() {
   const time = await createProposal(db, people[1].id, churras.id, { field: "time", value: "15:00" });
   await voteOnTimeProposal(db, people[1].id, time.id, "for");
   const place = await createProposal(db, people[2].id, churras.id, { field: "place", value: "Sítio do Bruno" });
-  await supportPlaceProposal(db, people[2].id, place.id, true);
+  await supportProposal(db, people[2].id, place.id, true);
   await postComment(db, people[3].id, churras.id, "Bora! Levo o carvão 🔥");
   await postComment(db, people[0].id, churras.id, "Fechou, Davi!");
 

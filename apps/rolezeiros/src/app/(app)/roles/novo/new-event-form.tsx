@@ -31,7 +31,7 @@ export function NewEventForm({ defaultDate, today }: { defaultDate: string; toda
         <label className="label" htmlFor="description">Descrição <span className="font-normal text-muted">(opcional)</span></label>
         <textarea id="description" name="description" className="input min-h-24 py-2" maxLength={2000} placeholder="O que levar, quanto custa, link do mapa…" />
       </div>
-      <p className="text-xs text-muted">A data não muda depois. Horário e local podem mudar por votação de quem vai.</p>
+      <p className="text-xs text-muted">Data, horário e local podem mudar depois: quem vai propõe e vota.</p>
       <FormError message={state?.error} />
       <SubmitButton pending={pending} className="btn-primary w-full" pendingText="Criando…">Criar rolê</SubmitButton>
     </form>

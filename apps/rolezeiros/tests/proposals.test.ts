@@ -2,11 +2,12 @@ import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { notifications, proposalVotes } from "@/db/schema";
 import { DomainError } from "@/domain/errors";
-import { createEvent, joinEvent, leaveEvent } from "@/domain/events";
+import { changeEventDirectly, createEvent, joinEvent, leaveEvent } from "@/domain/events";
+import { unseenNotices } from "@/domain/notifications";
 import {
   createProposal,
-  decidePlaceProposal,
-  supportPlaceProposal,
+  decideProposal,
+  supportProposal,
   voteOnTimeProposal,
 } from "@/domain/proposals";
 import { eventDetail } from "@/domain/queries";
@@ -240,16 +241,16 @@ describe("propostas de local", () => {
     const a = await createProposal(db, people[1].id, event.id, { field: "place", value: "Praia" }, NOW);
     const b = await createProposal(db, people[2].id, event.id, { field: "place", value: "Sítio" }, NOW);
     // Cada um já apoia a própria proposta; P1 apoia também a de P2, e o criador apoia a de P1.
-    await supportPlaceProposal(db, people[1].id, b.id, true, NOW);
-    await supportPlaceProposal(db, people[0].id, a.id, true, NOW);
+    await supportProposal(db, people[1].id, b.id, true, NOW);
+    await supportProposal(db, people[0].id, a.id, true, NOW);
     let d = await detail(event.id, people[0].id);
     expect(d?.openProposals.find((p) => p.id === a.id)?.votesFor).toHaveLength(2);
     expect(d?.openProposals.find((p) => p.id === b.id)?.votesFor).toHaveLength(2);
     // Apoios não decidem sozinhos.
     expect(d?.place).toBe("Bar do Zé");
 
-    await expectCode(decidePlaceProposal(db, people[1].id, a.id, true, NOW), "not_creator");
-    await decidePlaceProposal(db, people[0].id, a.id, true, NOW);
+    await expectCode(decideProposal(db, people[1].id, a.id, true, NOW), "not_creator");
+    await decideProposal(db, people[0].id, a.id, true, NOW);
     d = await detail(event.id, people[0].id);
     expect(d?.place).toBe("Praia");
     expect(d?.openProposals).toEqual([]);
@@ -259,7 +260,7 @@ describe("propostas de local", () => {
   it("criador pode recusar", async () => {
     const { event, people } = await eventWith(2);
     const a = await createProposal(db, people[1].id, event.id, { field: "place", value: "Praia" }, NOW);
-    await decidePlaceProposal(db, people[0].id, a.id, false, NOW);
+    await decideProposal(db, people[0].id, a.id, false, NOW);
     const d = await detail(event.id, people[0].id);
     expect(d?.place).toBe("Bar do Zé");
     expect(d?.closedProposals[0].status).toBe("rejected");
@@ -268,8 +269,8 @@ describe("propostas de local", () => {
   it("tirar o apoio", async () => {
     const { event, people } = await eventWith(2);
     const a = await createProposal(db, people[1].id, event.id, { field: "place", value: "Praia" }, NOW);
-    await supportPlaceProposal(db, people[0].id, a.id, true, NOW);
-    await supportPlaceProposal(db, people[0].id, a.id, false, NOW);
+    await supportProposal(db, people[0].id, a.id, true, NOW);
+    await supportProposal(db, people[0].id, a.id, false, NOW);
     expect((await detail(event.id, people[0].id))?.openProposals[0].votesFor.map((u) => u.id)).toEqual([people[1].id]);
   });
 
@@ -277,7 +278,7 @@ describe("propostas de local", () => {
     const { event, people } = await eventWith(3);
     const a = await createProposal(db, people[2].id, event.id, { field: "place", value: "Praia" }, NOW);
     await leaveEvent(db, people[0].id, event.id, {}, NOW);
-    await decidePlaceProposal(db, people[1].id, a.id, true, NOW);
+    await decideProposal(db, people[1].id, a.id, true, NOW);
     expect((await detail(event.id, people[1].id))?.place).toBe("Praia");
   });
 });
@@ -312,5 +313,83 @@ describe("horário que já passou", () => {
     const d = await eventDetail(db, today.id, people[0].id, later);
     expect(d?.arrivalTime).toBe("22:00");
     expect(d?.closedProposals[0].status).toBe("rejected");
+  });
+});
+
+describe("propostas de data", () => {
+  it("o criador decide, e a data muda com o horário junto", async () => {
+    const { event, people } = await eventWith(3);
+    const p = await createProposal(db, people[1].id, event.id, { field: "date", date: "2026-12-12", time: "20:00" }, NOW);
+    await supportProposal(db, people[2].id, p.id, true, NOW);
+    expect((await detail(event.id, people[0].id))?.openProposals[0]).toMatchObject({
+      field: "date",
+      value: "2026-12-12",
+      newTime: "20:00",
+    });
+    await expectCode(decideProposal(db, people[1].id, p.id, true, NOW), "not_creator");
+    await decideProposal(db, people[0].id, p.id, true, NOW);
+    const d = await detail(event.id, people[0].id);
+    expect(d).toMatchObject({ date: "2026-12-12", arrivalTime: "20:00" });
+  });
+
+  it("sem horário novo, mantém o horário do rolê", async () => {
+    const { event, people } = await eventWith(2);
+    const p = await createProposal(db, people[1].id, event.id, { field: "date", date: "2026-12-11", time: "18:00" }, NOW);
+    expect(p.newTime).toBeNull(); // 18h já é o horário: vira só mudança de data
+    await decideProposal(db, people[0].id, p.id, true, NOW);
+    expect(await detail(event.id, people[0].id)).toMatchObject({ date: "2026-12-11", arrivalTime: "18:00" });
+  });
+
+  it("aceitar uma data encerra as outras de data e de horário, mas não as de local", async () => {
+    const { event, people } = await eventWith(4);
+    const a = await createProposal(db, people[1].id, event.id, { field: "date", date: "2026-12-12" }, NOW);
+    const b = await createProposal(db, people[2].id, event.id, { field: "date", date: "2026-12-13" }, NOW);
+    const t = await createProposal(db, people[2].id, event.id, { field: "time", value: "21:00" }, NOW);
+    const place = await createProposal(db, people[3].id, event.id, { field: "place", value: "Praia" }, NOW);
+    await decideProposal(db, people[0].id, a.id, true, NOW);
+    const d = await detail(event.id, people[0].id);
+    expect(d?.openProposals.map((p) => p.id)).toEqual([place.id]);
+    expect(d?.closedProposals.find((p) => p.id === b.id)?.status).toBe("rejected");
+    expect(d?.closedProposals.find((p) => p.id === t.id)?.status).toBe("rejected");
+  });
+
+  it("recusa a mesma data, data passada e mesma data com outro horário", async () => {
+    const { event, people } = await eventWith(2);
+    await expectCode(createProposal(db, people[1].id, event.id, { field: "date", date: "2026-12-10" }, NOW), "same_value");
+    await expectCode(
+      createProposal(db, people[1].id, event.id, { field: "date", date: "2026-12-10", time: "21:00" }, NOW),
+      "same_value",
+    );
+    await expectCode(createProposal(db, people[1].id, event.id, { field: "date", date: "2026-12-01" }, NOW), "in_the_past");
+    await expectCode(
+      createProposal(db, people[1].id, event.id, { field: "date", date: "2026-12-04", time: "11:00" }, NOW),
+      "in_the_past",
+    );
+  });
+
+  it("data repetida vira apoio na proposta aberta; com outro horário é outra proposta", async () => {
+    const { event, people } = await eventWith(3);
+    const a = await createProposal(db, people[1].id, event.id, { field: "date", date: "2026-12-12", time: "20:00" }, NOW);
+    const same = await createProposal(db, people[2].id, event.id, { field: "date", date: "2026-12-12", time: "20:00" }, NOW);
+    expect(same).toMatchObject({ id: a.id, merged: true });
+    const other = await createProposal(db, people[2].id, event.id, { field: "date", date: "2026-12-12", time: "21:00" }, NOW);
+    expect(other.id).not.toBe(a.id);
+    const d = await detail(event.id, people[0].id);
+    expect(d?.openProposals).toHaveLength(2);
+    expect(d?.openProposals.find((p) => p.id === a.id)?.votesFor).toHaveLength(2);
+  });
+
+  it("o criador sozinho muda data e horário direto", async () => {
+    const { event, people } = await eventWith(1);
+    await changeEventDirectly(db, people[0].id, event.id, { date: "2026-12-20", arrivalTime: "21:00" }, NOW);
+    expect(await detail(event.id, people[0].id)).toMatchObject({ date: "2026-12-20", arrivalTime: "21:00" });
+    await expectCode(changeEventDirectly(db, people[0].id, event.id, { date: "2026-12-01" }, NOW), "in_the_past");
+  });
+
+  it("aviso descreve a data proposta", async () => {
+    const { event, people } = await eventWith(2);
+    await createProposal(db, people[1].id, event.id, { field: "date", date: "2026-12-12", time: "20:00" }, NOW);
+    const notices = await unseenNotices(db, people[0].id);
+    expect(notices[0].text).toBe('P1 propôs mudar a data para sábado, 12 de dezembro às 20h em "Bar". Vote!');
   });
 });

@@ -5,9 +5,9 @@ import { recentComments } from "@/domain/comments";
 import { eventDetail } from "@/domain/queries";
 import { Avatar } from "@/components/avatar";
 import { requireMember } from "@/lib/auth/current";
-import { formatInstant, formatLongDate, formatTime } from "@/lib/time";
+import { formatInstant, localNow } from "@/lib/time";
 import { Chat } from "./chat";
-import { EditPanel } from "./edit-panel";
+import { EventHeader } from "./event-header";
 import { PresenceButtons } from "./presence";
 import { ProposalCard } from "./proposal-card";
 
@@ -29,104 +29,88 @@ export default async function EventPage({ params }: Params) {
   const n = event.attendees.length;
 
   return (
-    <div className="page-narrow space-y-5">
-      <section className="space-y-3">
+    <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start lg:gap-8 lg:space-y-0">
+      <div className="min-w-0 space-y-5">
         {event.started && (
           <p className="rounded-xl bg-surface-2 px-3 py-2 text-sm text-muted">
             📼 Esse rolê já começou. Agora é só leitura, mas o chat continua aberto.
           </p>
         )}
-        <h1 className="break-words text-3xl font-black leading-tight tracking-tight">{event.title}</h1>
-        <dl className="grid gap-2 text-sm">
-          <div className="flex items-center gap-2">
-            <dt aria-label="Data">📅</dt>
-            <dd className="font-semibold">{formatLongDate(event.date)}</dd>
-          </div>
-          <div className="flex items-center gap-2">
-            <dt aria-label="Horário de chegada">🕒</dt>
-            <dd className="font-semibold">Chegada às {formatTime(event.arrivalTime)}</dd>
-          </div>
-          <div className="flex items-center gap-2">
-            <dt aria-label="Local">📍</dt>
-            <dd className="break-words font-semibold">{event.place}</dd>
-          </div>
-        </dl>
-        {event.description && <p className="whitespace-pre-wrap break-words text-sm text-muted">{event.description}</p>}
-      </section>
-
-      <section className="card space-y-4">
-        <div className="flex items-baseline justify-between">
-          <h2 className="font-bold">Quem vai</h2>
-          <span className="text-sm text-muted">{n} {n === 1 ? "confirmado" : "confirmados"}</span>
-        </div>
-        <ol className="space-y-3">
-          {event.attendees.map((a, i) => (
-            <li key={a.id} className="flex items-center gap-3">
-              <span className="w-4 text-right text-xs text-muted">{i + 1}</span>
-              <Avatar name={a.displayName} color={a.avatarColor} size="md" crown={a.id === event.creatorId} />
-              <div className="min-w-0">
-                <p className="truncate font-semibold">
-                  {a.displayName}
-                  {a.id === user.id && <span className="font-normal text-muted"> (você)</span>}
-                </p>
-                <p className="text-xs text-muted">
-                  {a.id === event.creatorId ? "Criador · " : ""}confirmou {formatInstant(a.joinedAt)}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ol>
-        {!event.started && (
-          <PresenceButtons
-            eventId={event.id}
-            attending={event.viewerIsAttending}
-            isCreator={event.viewerIsCreator}
-            attendeeCount={n}
-          />
-        )}
-      </section>
-
-      {!event.started && (
-        <EditPanel
+        <EventHeader
           eventId={event.id}
           title={event.title}
           description={event.description}
+          date={event.date}
           arrivalTime={event.arrivalTime}
           place={event.place}
+          today={localNow().date}
+          started={event.started}
           isCreator={event.viewerIsCreator}
           attending={event.viewerIsAttending}
           attendeeCount={n}
         />
-      )}
 
-      {event.openProposals.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="font-bold">Votações abertas</h2>
-          {event.openProposals.map((p) => (
-            <ProposalCard
-              key={p.id}
+        <section className="card space-y-4">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-bold">Quem vai</h2>
+            <span className="text-sm text-muted">{n} {n === 1 ? "confirmado" : "confirmados"}</span>
+          </div>
+          <ol className="space-y-3">
+            {event.attendees.map((a, i) => (
+              <li key={a.id} className="flex items-center gap-3">
+                <span className="w-4 text-right text-xs text-muted">{i + 1}</span>
+                <Avatar name={a.displayName} color={a.avatarColor} size="md" crown={a.id === event.creatorId} />
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">
+                    {a.displayName}
+                    {a.id === user.id && <span className="font-normal text-muted"> (você)</span>}
+                  </p>
+                  <p className="text-xs text-muted">
+                    {a.id === event.creatorId ? "Criador · " : ""}confirmou {formatInstant(a.joinedAt)}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {!event.started && (
+            <PresenceButtons
               eventId={event.id}
-              proposal={p}
-              attendeeCount={n}
-              canVote={event.viewerIsAttending && !event.started}
+              attending={event.viewerIsAttending}
               isCreator={event.viewerIsCreator}
+              attendeeCount={n}
             />
-          ))}
+          )}
         </section>
-      )}
+
+        {event.openProposals.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="font-bold">Votações abertas</h2>
+            {event.openProposals.map((p) => (
+              <ProposalCard
+                key={p.id}
+                eventId={event.id}
+                proposal={p}
+                attendeeCount={n}
+                canVote={event.viewerIsAttending && !event.started}
+                isCreator={event.viewerIsCreator}
+              />
+            ))}
+          </section>
+        )}
+
+        {event.closedProposals.length > 0 && (
+          <details className="card">
+            <summary className="cursor-pointer font-bold">Histórico de propostas ({event.closedProposals.length})</summary>
+            <div className="mt-3 space-y-3">
+              {event.closedProposals.map((p) => (
+                <ProposalCard key={p.id} eventId={event.id} proposal={p} attendeeCount={n} canVote={false} isCreator={false} />
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
 
       <Chat eventId={event.id} viewerId={user.id} initial={messages} />
-
-      {event.closedProposals.length > 0 && (
-        <details className="card">
-          <summary className="cursor-pointer font-bold">Histórico de propostas ({event.closedProposals.length})</summary>
-          <div className="mt-3 space-y-3">
-            {event.closedProposals.map((p) => (
-              <ProposalCard key={p.id} eventId={event.id} proposal={p} attendeeCount={n} canVote={false} isCreator={false} />
-            ))}
-          </div>
-        </details>
-      )}
     </div>
   );
 }
