@@ -39,6 +39,7 @@ expect / 302 /boramarcar
 expect /teste 302 /boramarcar
 expect "/qualquer/coisa?x=1" 302 /boramarcar
 expect "/rolezeiros/entrar?x=1" 301 "/boramarcar/entrar?x=1"
+expect /rolezeiros/ 301 /boramarcar/
 expect /robots.txt 200 ""
 
 exit "$fail"

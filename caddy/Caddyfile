@@ -26,11 +26,14 @@
 	# Endereço antigo (o app se chamava Rolezeiros, docs/adr/021): redireciona mantendo o resto
 	# do caminho e a query, para links e favoritos antigos continuarem funcionando.
 	@rolezeiros_antigo path /rolezeiros /rolezeiros/*
+	# "route" mantém a ordem escrita: sem ele o Caddy reordena as diretivas e o redir rodaria antes do
+	# strip_prefix. O "*" é obrigatório: sem ele o Caddy lê o primeiro argumento que começa com "/"
+	# como filtro de caminho, e não como destino (docs/adr/022).
 	handle @rolezeiros_antigo {
-		uri strip_prefix /rolezeiros
-		# O "*" é obrigatório: sem ele o Caddy lê o primeiro argumento que começa com "/" como filtro
-		# de caminho, e não como destino (docs/adr/022).
-		redir * /boramarcar{uri} permanent
+		route {
+			uri strip_prefix /rolezeiros
+			redir * /boramarcar{uri} permanent
+		}
 	}
 
 	# robots.txt da raiz continua servido de caddy/site: é o único lugar onde robôs procuram.

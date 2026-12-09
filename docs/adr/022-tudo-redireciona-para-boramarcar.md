@@ -39,5 +39,8 @@ como filtro de caminho quando ele começa com `/`, então isso virou "se o camin
 redirecione para `302`": nada casava e a raiz respondia 200 vazio. O mesmo erro existia desde a ADR-021
 no redirecionamento de `/rolezeiros`. O `caddy validate` não pega isso, porque a sintaxe é válida.
 
-A correção é deixar o filtro explícito (`redir * /boramarcar 302`), e o CI agora sobe o Caddy e confere os
+A correção é deixar o filtro explícito (`redir * /boramarcar 302`). No `/rolezeiros` havia um segundo
+erro: dentro de um `handle` o Caddy ordena as diretivas pela ordem padrão dele, em que `redir` vem antes de
+`uri`, então o `strip_prefix` ainda não tinha rodado e o destino saía `/boramarcar/rolezeiros/...`. Um
+`route` dentro do `handle` mantém a ordem escrita. O CI agora sobe o Caddy e confere os
 redirecionamentos com `curl` (`scripts/test-caddy.sh`), para um erro desse tipo não chegar à produção.
