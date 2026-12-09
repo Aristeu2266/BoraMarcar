@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { logoutAction } from "@/app/actions/auth";
@@ -59,6 +60,9 @@ export default async function ProfilePage() {
       <form action={logoutAction}>
         <button className="btn-ghost w-full">Sair da conta</button>
       </form>
+      <p className="text-center text-xs text-muted">
+        <Link href="/privacidade" className="hover:text-text hover:underline">Política de privacidade</Link>
+      </p>
     </div>
   );
 }

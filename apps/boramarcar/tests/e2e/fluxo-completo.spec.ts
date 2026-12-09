@@ -204,3 +204,10 @@ test("API v1: cadastro com token Bearer, perfil e proteção contra outra origem
   expect((await request.post("api/v1/auth/sair", { headers: auth })).status()).toBe(204);
   expect((await request.get("api/v1/eu", { headers: auth })).status()).toBe(401);
 });
+
+test("política de privacidade abre sem login e tem link nas telas de entrada", async ({ page }) => {
+  await page.goto("entrar");
+  await page.getByRole("link", { name: "Política de privacidade" }).click();
+  await expect(page).toHaveURL(/privacidade/);
+  await expect(page.getByRole("heading", { name: "Política de privacidade" })).toBeVisible();
+});

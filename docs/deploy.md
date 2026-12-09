@@ -138,11 +138,13 @@ Google Cloud Console, com a conta Google de quem administra o app.
    - Nome do app: `BoraMarcar`; email de suporte: o seu.
    - Público: **Externo**.
    - Dados de contato: o seu email. Aceite a política e clique em **Criar**.
-3. Em **Branding** (Informações da marca): em Domínios autorizados, adicione `arist.eu`. A página inicial
-   (`https://arist.eu/boramarcar`) e o logo são opcionais. Salve.
+3. Em **Branding** (Informações da marca): Página inicial `https://arist.eu/boramarcar`, Política de
+   Privacidade `https://arist.eu/boramarcar/privacidade` (sem elas o Google não deixa publicar) e, em Domínios
+   autorizados, `arist.eu`. O logo é opcional (enviar um logo exige verificação). Salve.
 4. Em **Público-alvo**: clique em **Publicar app** e confirme, para passar de "Teste" para "Em produção".
    Como o app só pede nome, email e foto (escopos básicos), não precisa de verificação do Google.
-   Em "Teste", só os emails da lista de usuários de teste conseguem entrar.
+   Em "Teste", só os emails da lista de usuários de teste (até 100) conseguem entrar: dá para testar
+   assim antes de publicar.
 5. Em **Clientes**: **Criar cliente** > Tipo **Aplicativo da Web**, nome `BoraMarcar web`.
    - **Origens JavaScript autorizadas**: `https://arist.eu`, e para testar no seu PC também
      `http://localhost` e `http://localhost:3000` (só o esquema, o domínio e a porta, sem caminho).
