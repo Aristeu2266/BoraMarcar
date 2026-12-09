@@ -73,5 +73,7 @@ jobs:
           docker run --rm -v "$PWD/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
             -e SITE_ADDRESS=arist.eu -e WWW_ADDRESS=www.arist.eu -e APP_URL=https://arist.eu caddy:2-alpine \
             caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > /dev/null
+      - name: Confere os redirecionamentos do Caddy
+        run: ./scripts/test-caddy.sh
       - name: Build da imagem do BoraMarcar
         run: docker build -t boramarcar ./apps/boramarcar
