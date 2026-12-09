@@ -21,7 +21,8 @@ import {
  * fixo em America/Sao_Paulo e só instantes reais (created_at etc.) usam timestamptz.
  */
 
-export const userStatus = pgEnum("user_status", ["pending", "approved", "rejected", "disabled"]);
+// "deleted": conta apagada pelo admin; a linha fica anônima, como "Ex-membro" (docs/adr/023).
+export const userStatus = pgEnum("user_status", ["pending", "approved", "rejected", "disabled", "deleted"]);
 export const userRole = pgEnum("user_role", ["member", "admin"]);
 export const proposalField = pgEnum("proposal_field", ["time", "place", "date"]);
 export const proposalStatus = pgEnum("proposal_status", ["open", "accepted", "rejected", "expired"]);

@@ -15,6 +15,13 @@
       "when": 1796708036715,
       "tag": "0001_proposta_de_data",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796781256196,
+      "tag": "0002_conta_apagada",
+      "breakpoints": true
     }
   ]
 }

@@ -27,3 +27,4 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [020](020-tempo-real-com-sse-e-listen-notify.md) | Tempo real com Server-Sent Events e LISTEN/NOTIFY do Postgres | aceita |
 | [021](021-renomear-para-boramarcar.md) | Renomear o app de Rolezeiros para BoraMarcar, sem renomear o banco | aceita |
 | [022](022-tudo-redireciona-para-boramarcar.md) | Qualquer caminho fora do app redireciona para `/boramarcar`, por enquanto | aceita |
+| [023](023-apagar-conta-como-ex-membro.md) | Apagar conta anonimizando a linha, com o histórico como "Ex-membro" | aceita |

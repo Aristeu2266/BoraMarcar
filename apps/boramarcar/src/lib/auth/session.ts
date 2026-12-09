@@ -62,8 +62,8 @@ export async function validateSessionToken(db: DbOrTx, token: string, now = new 
     await db.delete(sessions).where(eq(sessions.id, id));
     return null;
   }
-  // Conta rejeitada ou desativada perde a sessão na hora.
-  if (row.user.status === "rejected" || row.user.status === "disabled") {
+  // Conta rejeitada, desativada ou apagada perde a sessão na hora.
+  if (row.user.status === "rejected" || row.user.status === "disabled" || row.user.status === "deleted") {
     await db.delete(sessions).where(eq(sessions.userId, row.user.id));
     return null;
   }

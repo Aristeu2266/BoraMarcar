@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, isNull, ne } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/db";
-import { attendances, events, sessions, users } from "@/db/schema";
+import { attendances, availabilities, events, notifications, sessions, users } from "@/db/schema";
 import { randomAvatarColor, isAvatarColor } from "@/lib/avatar";
 import { generateTemporaryPassword, hashPassword, verifyPassword } from "@/lib/auth/password";
 import { invalidateUserSessions } from "@/lib/auth/session";
@@ -34,7 +34,7 @@ export async function authenticate(db: DbOrTx, usernameInput: string, password: 
   const [user] = await db.select().from(users).where(eq(users.username, username)).limit(1);
   // Mesmo sem usuário, gasta o tempo de um hash para não revelar quem existe.
   const ok = user ? await verifyPassword(user.passwordHash, password) : await hashPassword(password).then(() => false);
-  if (!user || !ok) fail("invalid_credentials", "Usuário ou senha incorretos.");
+  if (!user || !ok || user.status === "deleted") fail("invalid_credentials", "Usuário ou senha incorretos.");
   if (user.status === "rejected") fail("account_rejected", "Seu cadastro não foi aprovado.");
   if (user.status === "disabled") fail("account_disabled", "Sua conta está desativada. Fale com o admin.");
   return user;
@@ -65,7 +65,7 @@ export async function listMembers(db: DbOrTx) {
       createdAt: users.createdAt,
     })
     .from(users)
-    .where(eq(users.role, "member"))
+    .where(and(eq(users.role, "member"), ne(users.status, "deleted")))
     .orderBy(asc(users.createdAt));
 }
 
@@ -108,6 +108,47 @@ async function leaveFutureEvents(db: Db, userId: string, now: Date) {
     if (hasStarted(e.date, e.arrivalTime, now)) continue;
     await leaveEvent(db, userId, e.id, { confirmDelete: true }, now);
   }
+}
+
+export const EX_MEMBER_NAME = "Ex-membro";
+const EX_MEMBER_COLOR = "#475569";
+
+/**
+ * Apaga a conta de um membro desativado ou rejeitado (docs/adr/023). A linha em `users` fica, anônima,
+ * para mensagens, votos, propostas e rolês antigos continuarem de pé, aparecendo como "Ex-membro".
+ * Sai tudo que identifica ou serve só à pessoa: nome, usuário (fica livre para outro cadastro),
+ * senha, sessões, disponibilidades e avisos. Não tem volta.
+ */
+export async function deleteMember(db: Db, userId: string) {
+  if (!isUuid(userId)) fail("not_found", "Conta não encontrada.");
+  // Senha aleatória descartada: ninguém sabe, então ninguém entra (e o status já barra).
+  const passwordHash = await hashPassword(generateTemporaryPassword() + generateTemporaryPassword());
+  await db.transaction(async (tx) => {
+    const [user] = await tx
+      .select({ status: users.status })
+      .from(users)
+      .where(and(eq(users.id, userId), eq(users.role, "member")))
+      .for("update")
+      .limit(1);
+    if (!user) fail("not_found", "Conta não encontrada.");
+    if (user.status !== "disabled" && user.status !== "rejected") {
+      fail("invalid_transition", "Só dá para apagar contas desativadas ou rejeitadas.");
+    }
+    await tx
+      .update(users)
+      .set({
+        status: "deleted",
+        // O id é único e não passa na validação de cadastro (tem hífen e é longo), então não colide.
+        username: `ex-membro-${userId}`,
+        displayName: EX_MEMBER_NAME,
+        avatarColor: EX_MEMBER_COLOR,
+        passwordHash,
+      })
+      .where(eq(users.id, userId));
+    await tx.delete(sessions).where(eq(sessions.userId, userId));
+    await tx.delete(availabilities).where(eq(availabilities.userId, userId));
+    await tx.delete(notifications).where(eq(notifications.userId, userId));
+  });
 }
 
 /** Gera senha temporária, derruba as sessões da pessoa e devolve a senha para o admin repassar. */
