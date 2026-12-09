@@ -11,7 +11,7 @@ domínio, essa parte vai para um repositório `arist.eu` próprio, e aqui fica s
 
 | Caminho | Projeto | Pasta |
 | --- | --- | --- |
-| `/` | página em branco (por enquanto) | [`caddy/site`](caddy/site) |
+| `/` e qualquer outro caminho | redireciona para `/boramarcar` (por enquanto, [ADR-022](docs/adr/022-tudo-redireciona-para-boramarcar.md)) | [`caddy/Caddyfile`](caddy/Caddyfile) |
 | `/boramarcar` | **BoraMarcar**: combinar rolês com os amigos | [`apps/boramarcar`](apps/boramarcar) |
 
 ## Rodar tudo com um comando
@@ -32,7 +32,7 @@ Se a porta 80 estiver ocupada, mude `HTTP_PORT` no `.env` (ex.: 8080 → http://
              Internet
                 │  :80 / :443 (HTTPS automático)
          ┌──────▼──────┐
-         │    Caddy    │  /            → página em branco
+         │    Caddy    │  /            → redireciona para /boramarcar
          └──────┬──────┘  /boramarcar* → app
                 │         www.arist.eu → redireciona para arist.eu
                 │

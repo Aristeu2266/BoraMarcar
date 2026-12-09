@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { sessions, users } from "@/db/schema";
+import { availabilities, events, notifications, sessions, users } from "@/db/schema";
 import {
   authenticate,
   changeMemberStatus,
   changePassword,
+  deleteMember,
   ensureAdmin,
   resetMemberPassword,
   signUp,
@@ -148,5 +149,68 @@ describe("desativar membro", () => {
     expect(d?.creatorId).toBe(bia);
     expect(d?.attendees.map((a) => a.id)).toEqual([bia, caio, davi]);
     expect(d?.arrivalTime).toBe("20:00"); // 2 de 3 agora decide
+  });
+});
+
+describe("desativar membro sozinho num rolê", () => {
+  it("apaga o rolê futuro em que a pessoa era a única", async () => {
+    const { createEvent } = await import("@/domain/events");
+    const date = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+    const { id: ana } = await signUp(db, { username: "ana", displayName: "Ana", password: "segredo123" });
+    await changeMemberStatus(db, ana, "approve");
+    const event = await createEvent(db, ana, { title: "Sozinha", description: "", date, arrivalTime: "18:00", place: "Bar" });
+
+    await changeMemberStatus(db, ana, "disable");
+    const [row] = await db.select({ deletedAt: events.deletedAt }).from(events).where(eq(events.id, event.id));
+    expect(row.deletedAt).not.toBeNull();
+  });
+});
+
+describe("apagar membro", () => {
+  const mk = async (u: string) => {
+    const { id } = await signUp(db, { username: u, displayName: u.toUpperCase(), password: "segredo123" });
+    await changeMemberStatus(db, id, "approve");
+    return id;
+  };
+
+  it("só vale para desativados e rejeitados", async () => {
+    const ana = await mk("ana");
+    await expectCode(deleteMember(db, ana), "invalid_transition");
+    const { id: pendente } = await signUp(db, { username: "zezin", displayName: "Zé", password: "segredo123" });
+    await expectCode(deleteMember(db, pendente), "invalid_transition");
+    await changeMemberStatus(db, pendente, "reject");
+    await deleteMember(db, pendente);
+    await expectCode(deleteMember(db, pendente), "invalid_transition");
+    await expectCode(deleteMember(db, "nao-e-uuid"), "not_found");
+  });
+
+  it("anonimiza a conta, libera o usuário e mantém as mensagens como Ex-membro", async () => {
+    const { createEvent, joinEvent } = await import("@/domain/events");
+    const { postComment, listComments } = await import("@/domain/comments");
+    const { setAvailability } = await import("@/domain/availability");
+    const date = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
+    const [ana, bia] = [await mk("ana"), await mk("bia")];
+    const event = await createEvent(db, bia, { title: "X", description: "", date, arrivalTime: "18:00", place: "Bar" });
+    await joinEvent(db, ana, event.id);
+    await postComment(db, ana, event.id, "Bora!");
+    await setAvailability(db, ana, { day: date, availableFrom: null });
+    const token = generateSessionToken();
+    await createSession(db, token, ana);
+
+    await changeMemberStatus(db, ana, "disable");
+    await deleteMember(db, ana);
+
+    const [row] = await db.select().from(users).where(eq(users.id, ana));
+    expect(row).toMatchObject({ status: "deleted", displayName: "Ex-membro", username: `ex-membro-${ana}` });
+    const [msg] = await listComments(db, event.id);
+    expect(msg).toMatchObject({ body: "Bora!", user: { id: ana, displayName: "Ex-membro" } });
+    expect(await db.select().from(sessions).where(eq(sessions.userId, ana))).toHaveLength(0);
+    expect(await db.select().from(availabilities).where(eq(availabilities.userId, ana))).toHaveLength(0);
+    expect(await db.select().from(notifications).where(eq(notifications.userId, ana))).toHaveLength(0);
+    await expectCode(authenticate(db, "ana", "segredo123"), "invalid_credentials");
+
+    // O usuário fica livre para um cadastro novo.
+    const novo = await signUp(db, { username: "ana", displayName: "Outra Ana", password: "segredo123" });
+    expect(novo.id).not.toBe(ana);
   });
 });

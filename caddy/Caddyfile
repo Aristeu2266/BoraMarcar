@@ -31,11 +31,17 @@
 		redir /boramarcar{uri} permanent
 	}
 
-	# Raiz: página em branco por enquanto.
-	handle {
-		encode zstd gzip
+	# robots.txt da raiz continua servido de caddy/site: é o único lugar onde robôs procuram.
+	@robots path /robots.txt
+	handle @robots {
 		root * /srv/site
 		file_server
+	}
+
+	# Qualquer outro caminho, inclusive a raiz, vai para o BoraMarcar (docs/adr/022). Temporário (302)
+	# para o navegador não guardar: a raiz e os outros caminhos podem ganhar uso depois.
+	handle {
+		redir /boramarcar 302
 	}
 
 	log {

@@ -89,6 +89,9 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await modal.getByRole("button", { name: "Confirmar" }).click();
     await expect(modal.getByRole("listitem").filter({ hasText: "(você)" })).toContainText("a partir das 23h30");
     await expect(modal.getByRole("button", { name: "Mudar horário" })).toBeVisible();
+    // Sua linha fica no topo da lista, com o "Desmarcar" à direita (sem entrar em "Mudar horário").
+    await expect(modal.getByRole("listitem").first()).toContainText("(você)");
+    await expect(modal.getByRole("listitem").filter({ hasText: "(você)" }).getByRole("button", { name: "Desmarcar" })).toBeVisible();
     await modal.getByRole("button", { name: "Fechar" }).click();
 
     const date = futureDate();
@@ -156,6 +159,21 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await expect(anaPage.getByText("1 confirmado")).toBeVisible();
     await biaPage.reload();
     await expect(biaPage.getByText(/Agora você é quem manda/)).toBeVisible();
+  });
+
+  await test.step("admin desativa e apaga a Ana; a mensagem dela vira Ex-membro", async () => {
+    await adminPage.goto("admin");
+    const row = () => adminPage.getByRole("listitem").filter({ hasText: `@${ana.username}` });
+    await row().getByRole("button", { name: "Desativar" }).click();
+    await row().getByRole("button", { name: "Apagar", exact: true }).click();
+    await row().getByRole("button", { name: "Apagar de vez" }).click();
+    await expect(row()).toHaveCount(0);
+
+    await biaPage.reload();
+    await dismissNotices(biaPage);
+    const message = biaPage.getByRole("region", { name: "Chat do rolê" }).locator("div.rounded-2xl").filter({ hasText: "Fechado, 20h então!" });
+    await expect(message).toContainText("Ex-membro");
+    await expect(message).not.toContainText(ana.name);
   });
 });
 

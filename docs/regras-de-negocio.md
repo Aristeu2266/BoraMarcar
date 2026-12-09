@@ -5,14 +5,18 @@ Resumo das regras implementadas em `apps/boramarcar/src/domain/`, todas validada
 ## Contas
 - Cadastro com usuário (3 a 24 caracteres, minúsculo), nome de exibição e senha (mínimo 8). Sem e-mail.
 - A conta nasce **pendente** e só vê a tela de espera até o admin aprovar.
-- O **admin** é um usuário separado e único: aprova, rejeita, desativa, reativa e gera senha temporária.
+- O **admin** é um usuário separado e único: aprova, rejeita, desativa, reativa, gera senha temporária e apaga contas desativadas ou rejeitadas.
   Não vê nem altera rolês e não aparece no calendário.
 - Desativar ou rejeitar derruba as sessões da pessoa na hora.
 - Desativar também tira a pessoa dos rolês que ainda não começaram, como se ela tivesse desmarcado presença
-  (a coroa passa adiante e a maioria é recontada).
+  (a coroa passa adiante e a maioria é recontada). Rolê em que ela estava sozinha é apagado.
+- Apagar uma conta não tem volta: nome, usuário, senha, disponibilidades e avisos somem, o usuário fica livre
+  para outro cadastro, e mensagens, votos e propostas antigas passam a aparecer como **Ex-membro** (ADR-023).
 
 ## Calendário de disponibilidade
 - Cada membro marca um dia como livre **o dia todo** ou **a partir de um horário**, e pode desmarcar.
+- No modal do dia, a sua linha vem no topo da lista de livres, com o botão **Desmarcar** à direita; depois vem
+  quem está livre o dia todo e então por horário, do mais cedo ao mais tarde.
 - Não dá para marcar dias que já passaram.
 - Cada dia mostra quantos estão livres; tocar no dia mostra os nomes e horários.
 - O calendário não tem ligação direta com os rolês (só mostra um 🎉 nos dias que têm rolê).

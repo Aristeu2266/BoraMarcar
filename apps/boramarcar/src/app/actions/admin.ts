@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db";
-import { changeMemberStatus, resetMemberPassword } from "@/domain/accounts";
+import { changeMemberStatus, deleteMember, resetMemberPassword } from "@/domain/accounts";
 import { runAction, type ActionState } from "@/lib/action";
 import { requireAdmin } from "@/lib/auth/current";
 
@@ -22,4 +22,11 @@ export async function resetPasswordAction(userId: string): Promise<ActionState> 
     const temporary = await resetMemberPassword(getDb(), userId);
     return { ok: true, message: temporary };
   });
+}
+
+export async function deleteMemberAction(userId: string): Promise<ActionState> {
+  await requireAdmin();
+  const result = await runAction(() => deleteMember(getDb(), userId));
+  revalidatePath("/admin");
+  return result;
 }
