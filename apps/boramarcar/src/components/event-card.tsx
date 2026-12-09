@@ -3,7 +3,8 @@ import { AvatarStack } from "@/components/avatar";
 import type { EventSummary } from "@/domain/queries";
 import { formatShortDate, formatTime } from "@/lib/time";
 
-export function EventCard({ event }: { event: EventSummary }) {
+/** `showGroup`: mostra o grupo do rolê (útil quando a lista mistura grupos). */
+export function EventCard({ event, showGroup = false }: { event: EventSummary; showGroup?: boolean }) {
   const [, m, d] = event.date.split("-");
   return (
     <Link
@@ -23,6 +24,7 @@ export function EventCard({ event }: { event: EventSummary }) {
         <p className="truncate text-sm text-muted">
           {formatTime(event.arrivalTime)} · {event.place}
         </p>
+        {showGroup && <p className="truncate text-xs font-semibold text-muted">{event.group.name}</p>}
         <div className="flex items-center gap-2">
           <AvatarStack people={event.attendees} creatorId={event.creatorId} />
           <span className="pt-2 text-xs text-muted">

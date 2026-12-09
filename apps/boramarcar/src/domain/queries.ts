@@ -1,10 +1,15 @@
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
-import { attendances, events, proposalVotes, proposals, users } from "@/db/schema";
+import { attendances, events, groups, proposalVotes, proposals, users } from "@/db/schema";
 import { hasStarted, localNow, toHHMM } from "@/lib/time";
+import { myGroupIds } from "./groups";
 import { expireDueProposals } from "./proposals";
+import { canSeeEvent } from "./shared";
 
-/* Leituras usadas pelas telas. Toda leitura de rolê expira antes as propostas vencidas (docs/adr/008). */
+/*
+ * Leituras usadas pelas telas. Toda leitura de rolê expira antes as propostas vencidas (docs/adr/008)
+ * e só mostra rolês dos grupos de quem está vendo (docs/adr/026).
+ */
 
 export interface PersonSummary {
   id: string;
@@ -19,9 +24,22 @@ export interface EventSummary {
   arrivalTime: string;
   place: string;
   creatorId: string;
+  group: { id: string; name: string };
   attendees: PersonSummary[];
   viewerIsAttending: boolean;
 }
+
+/** Rolês visíveis: dos meus grupos (opcionalmente de um grupo só). */
+function visibleTo(viewerId: string, db: DbOrTx, groupId?: string) {
+  const mine = inArray(events.groupId, myGroupIds(db, viewerId));
+  return groupId ? and(mine, eq(events.groupId, groupId)) : mine;
+}
+
+function selectEvents(db: DbOrTx) {
+  return db.select({ event: events, groupName: groups.name }).from(events).innerJoin(groups, eq(groups.id, events.groupId));
+}
+
+type EventRow = { event: typeof events.$inferSelect; groupName: string };
 
 async function attendeesByEvent(db: DbOrTx, eventIds: string[]) {
   const map = new Map<string, PersonSummary[]>();
@@ -46,15 +64,18 @@ async function attendeesByEvent(db: DbOrTx, eventIds: string[]) {
 }
 
 /** Próximos rolês (ainda não começaram), do mais próximo ao mais distante. */
-export async function upcomingEvents(db: DbOrTx, viewerId: string, now = new Date()): Promise<EventSummary[]> {
+export async function upcomingEvents(
+  db: DbOrTx,
+  viewerId: string,
+  now = new Date(),
+  options: { groupId?: string } = {},
+): Promise<EventSummary[]> {
   await expireDueProposals(db, now);
   const today = localNow(now).date;
-  const rows = await db
-    .select()
-    .from(events)
-    .where(and(isNull(events.deletedAt), gte(events.date, today)))
+  const rows = await selectEvents(db)
+    .where(and(isNull(events.deletedAt), gte(events.date, today), visibleTo(viewerId, db, options.groupId)))
     .orderBy(asc(events.date), asc(events.arrivalTime));
-  const future = rows.filter((e) => !hasStarted(e.date, e.arrivalTime, now));
+  const future = rows.filter((r) => !hasStarted(r.event.date, r.event.arrivalTime, now));
   return withAttendees(db, future, viewerId);
 }
 
@@ -62,21 +83,19 @@ export async function upcomingEvents(db: DbOrTx, viewerId: string, now = new Dat
 export async function pastEvents(db: DbOrTx, viewerId: string, now = new Date(), limit = 30): Promise<EventSummary[]> {
   const local = localNow(now);
   const started = sql`(${events.date} < ${local.date} or (${events.date} = ${local.date} and ${events.arrivalTime} <= ${local.time}))`;
-  const rows = await db
-    .select()
-    .from(events)
-    .where(and(isNull(events.deletedAt), started))
+  const rows = await selectEvents(db)
+    .where(and(isNull(events.deletedAt), started, visibleTo(viewerId, db)))
     .orderBy(desc(events.date), desc(events.arrivalTime))
     .limit(limit);
   return withAttendees(db, rows, viewerId);
 }
 
-async function withAttendees(db: DbOrTx, rows: (typeof events.$inferSelect)[], viewerId: string) {
+async function withAttendees(db: DbOrTx, rows: EventRow[], viewerId: string) {
   const byEvent = await attendeesByEvent(
     db,
-    rows.map((e) => e.id),
+    rows.map((r) => r.event.id),
   );
-  return rows.map((e) => {
+  return rows.map(({ event: e, groupName }) => {
     const attendees = byEvent.get(e.id) ?? [];
     return {
       id: e.id,
@@ -85,6 +104,7 @@ async function withAttendees(db: DbOrTx, rows: (typeof events.$inferSelect)[], v
       arrivalTime: toHHMM(e.arrivalTime),
       place: e.place,
       creatorId: e.creatorId,
+      group: { id: e.groupId, name: groupName },
       attendees,
       viewerIsAttending: attendees.some((a) => a.id === viewerId),
     };
@@ -115,6 +135,7 @@ export interface EventDetail {
   arrivalTime: string;
   place: string;
   creatorId: string;
+  group: { id: string; name: string };
   started: boolean;
   attendees: (PersonSummary & { joinedAt: Date })[];
   viewerIsAttending: boolean;
@@ -124,14 +145,13 @@ export interface EventDetail {
 }
 
 export async function eventDetail(db: DbOrTx, eventId: string, viewerId: string, now = new Date()): Promise<EventDetail | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(eventId)) return null;
+  if (!(await canSeeEvent(db, eventId, viewerId))) return null;
   await expireDueProposals(db, now, eventId);
-  const [event] = await db
-    .select()
-    .from(events)
+  const [row] = await selectEvents(db)
     .where(and(eq(events.id, eventId), isNull(events.deletedAt)))
     .limit(1);
-  if (!event) return null;
+  if (!row) return null;
+  const event = row.event;
 
   const attendeeRows = await db
     .select({
@@ -212,6 +232,7 @@ export async function eventDetail(db: DbOrTx, eventId: string, viewerId: string,
     arrivalTime: toHHMM(event.arrivalTime),
     place: event.place,
     creatorId: event.creatorId,
+    group: { id: event.groupId, name: row.groupName },
     started: hasStarted(event.date, event.arrivalTime, now),
     attendees: attendeeRows,
     viewerIsAttending: attendeeRows.some((a) => a.id === viewerId),

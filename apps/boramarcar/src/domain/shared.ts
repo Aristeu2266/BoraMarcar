@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
-import { attendances, events, notifications, type Event } from "@/db/schema";
+import { attendances, events, groupMembers, groups, notifications, type Event } from "@/db/schema";
 import { hasStarted } from "@/lib/time";
 import { fail } from "./errors";
 import { publish } from "./live";
@@ -17,15 +17,22 @@ export function isUuid(value: string): boolean {
   return UUID.test(value);
 }
 
-export async function lockEvent(tx: DbOrTx, eventId: string): Promise<Event> {
+/**
+ * Só membros do grupo do rolê (de um grupo não apagado) passam: para quem é de fora, o rolê
+ * "não existe" (docs/adr/026).
+ */
+export async function lockEvent(tx: DbOrTx, eventId: string, viewerId: string): Promise<Event> {
   if (!isUuid(eventId)) fail("event_not_found", "Rolê não encontrado.");
-  const [event] = await tx
-    .select()
+  const [row] = await tx
+    .select({ event: events })
     .from(events)
+    .innerJoin(groups, and(eq(groups.id, events.groupId), isNull(groups.deletedAt)))
+    .innerJoin(groupMembers, and(eq(groupMembers.groupId, events.groupId), eq(groupMembers.userId, viewerId)))
     .where(and(eq(events.id, eventId), isNull(events.deletedAt)))
-    .for("update")
+    .for("update", { of: events })
     .limit(1);
-  if (!event) fail("event_not_found", "Rolê não encontrado.");
+  if (!row) fail("event_not_found", "Rolê não encontrado.");
+  const event = row.event;
   // Quem trava o rolê vai mudá-lo: avisa as telas abertas (entregue só no commit, docs/adr/020).
   await publish(tx, { t: "event", id: eventId });
   return event;
@@ -67,6 +74,19 @@ export async function notify(
     unique.map((userId) => ({ userId, type, eventId: refs.eventId, proposalId: refs.proposalId ?? null })),
   );
   await publish(tx, { t: "notice", users: unique });
+}
+
+/** O rolê existe e a pessoa é membro do grupo dele (leituras e chat, sem travar). */
+export async function canSeeEvent(db: DbOrTx, eventId: string, viewerId: string) {
+  if (!isUuid(eventId)) return false;
+  const [row] = await db
+    .select({ id: events.id })
+    .from(events)
+    .innerJoin(groups, and(eq(groups.id, events.groupId), isNull(groups.deletedAt)))
+    .innerJoin(groupMembers, and(eq(groupMembers.groupId, events.groupId), eq(groupMembers.userId, viewerId)))
+    .where(and(eq(events.id, eventId), isNull(events.deletedAt)))
+    .limit(1);
+  return !!row;
 }
 
 /** Usado para conferir se ids recebidos da interface existem (defensivo). */

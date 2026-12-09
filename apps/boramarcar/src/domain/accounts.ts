@@ -1,6 +1,6 @@
-import { and, asc, eq, gte, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, ne, notInArray } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/db";
-import { attendances, availabilities, events, notifications, sessions, users } from "@/db/schema";
+import { attendances, availabilities, events, groupMembers, groups, notifications, sessions, users } from "@/db/schema";
 import { randomAvatarColor, isAvatarColor } from "@/lib/avatar";
 import type { GoogleIdentity } from "@/lib/auth/google";
 import { generateTemporaryPassword, hashPassword, verifyPassword } from "@/lib/auth/password";
@@ -32,11 +32,10 @@ export async function signUp(db: DbOrTx, input: { username: string; displayName:
 
 function assertCanLogIn(user: { status: string }) {
   if (user.status === "deleted") fail("invalid_credentials", "Usuário ou senha incorretos.");
-  if (user.status === "rejected") fail("account_rejected", "Seu cadastro não foi aprovado.");
   if (user.status === "disabled") fail("account_disabled", "Sua conta está desativada. Fale com o admin.");
 }
 
-/** Confere usuário e senha. Contas rejeitadas ou desativadas não entram; conta só com Google também não. */
+/** Confere usuário e senha. Contas desativadas não entram; conta só com Google também não. */
 export async function authenticate(db: DbOrTx, usernameInput: string, password: string) {
   const username = usernameInput.trim().toLowerCase();
   const [user] = await db.select().from(users).where(eq(users.username, username)).limit(1);
@@ -238,7 +237,7 @@ export const EX_MEMBER_NAME = "Ex-membro";
 const EX_MEMBER_COLOR = "#475569";
 
 /**
- * Apaga a conta de um membro desativado ou rejeitado (docs/adr/023). A linha em `users` fica, anônima,
+ * Apaga a conta de um membro desativado (docs/adr/023). A linha em `users` fica, anônima,
  * para mensagens, votos, propostas e rolês antigos continuarem de pé, aparecendo como "Ex-membro".
  * Sai tudo que identifica ou serve só à pessoa: nome, usuário (fica livre para outro cadastro), Google,
  * senha, sessões, disponibilidades e avisos. Não tem volta.
@@ -255,8 +254,8 @@ export async function deleteMember(db: Db, userId: string) {
       .for("update")
       .limit(1);
     if (!user) fail("not_found", "Conta não encontrada.");
-    if (user.status !== "disabled" && user.status !== "rejected") {
-      fail("invalid_transition", "Só dá para apagar contas desativadas ou rejeitadas.");
+    if (user.status !== "disabled") {
+      fail("invalid_transition", "Só dá para apagar contas desativadas.");
     }
     await tx
       .update(users)
@@ -274,6 +273,15 @@ export async function deleteMember(db: Db, userId: string) {
     await tx.delete(sessions).where(eq(sessions.userId, userId));
     await tx.delete(availabilities).where(eq(availabilities.userId, userId));
     await tx.delete(notifications).where(eq(notifications.userId, userId));
+    // Sai dos grupos em que não é dono. Grupo de dono apagado fica até a sucessão do dono existir (docs/adr/026).
+    await tx
+      .delete(groupMembers)
+      .where(
+        and(
+          eq(groupMembers.userId, userId),
+          notInArray(groupMembers.groupId, tx.select({ id: groups.id }).from(groups).where(eq(groups.ownerId, userId))),
+        ),
+      );
   });
 }
 

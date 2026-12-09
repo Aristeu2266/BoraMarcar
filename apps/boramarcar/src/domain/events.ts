@@ -3,6 +3,7 @@ import type { Db } from "@/db";
 import { attendances, events } from "@/db/schema";
 import { hasStarted, toHHMM } from "@/lib/time";
 import { fail } from "./errors";
+import { assertCanCreateEvent } from "./groups";
 import { publish } from "./live";
 import { evaluateTimeProposals, removeVotesOfLeaver } from "./proposals";
 import { assertNotStarted, attendeeIds, lockEvent, notify } from "./shared";
@@ -18,6 +19,8 @@ import {
 /* Rolês: criar, editar, marcar e desmarcar presença (RF06 a RF09, RF14, RF16). */
 
 export interface NewEventInput {
+  /** Grupo do rolê, obrigatório: só os membros dele veem o rolê (docs/adr/026). */
+  groupId: string;
   title: string;
   description: string;
   date: string;
@@ -37,9 +40,10 @@ export async function createEvent(db: Db, userId: string, input: NewEventInput, 
     fail("in_the_past", "Escolha uma data e horário que ainda não passaram.");
   }
   return db.transaction(async (tx) => {
+    await assertCanCreateEvent(tx, input.groupId, userId);
     const [event] = await tx
       .insert(events)
-      .values({ ...values, creatorId: userId, createdAt: now })
+      .values({ ...values, groupId: input.groupId, creatorId: userId, createdAt: now })
       .returning();
     // O criador entra com presença marcada.
     await tx.insert(attendances).values({ eventId: event.id, userId, joinedAt: now });
@@ -57,7 +61,7 @@ export async function updateEventDetails(
   now = new Date(),
 ) {
   return db.transaction(async (tx) => {
-    const event = await lockEvent(tx, eventId);
+    const event = await lockEvent(tx, eventId, userId);
     assertNotStarted(event, now);
     if (event.creatorId !== userId) fail("not_creator", "Só quem criou o rolê muda o nome e a descrição.");
     await tx
@@ -79,7 +83,7 @@ export async function changeEventDirectly(
   now = new Date(),
 ) {
   return db.transaction(async (tx) => {
-    const event = await lockEvent(tx, eventId);
+    const event = await lockEvent(tx, eventId, userId);
     assertNotStarted(event, now);
     if (event.creatorId !== userId) fail("not_creator", "Só quem criou o rolê pode alterar direto.");
     const attendees = await attendeeIds(tx, eventId);
@@ -103,7 +107,7 @@ export async function changeEventDirectly(
 
 export async function joinEvent(db: Db, userId: string, eventId: string, now = new Date()) {
   return db.transaction(async (tx) => {
-    const event = await lockEvent(tx, eventId);
+    const event = await lockEvent(tx, eventId, userId);
     assertNotStarted(event, now);
     await tx.insert(attendances).values({ eventId, userId, joinedAt: now }).onConflictDoNothing();
   });
@@ -125,7 +129,7 @@ export async function leaveEvent(
   now = new Date(),
 ): Promise<LeaveOutcome> {
   return db.transaction(async (tx) => {
-    const event = await lockEvent(tx, eventId);
+    const event = await lockEvent(tx, eventId, userId);
     assertNotStarted(event, now);
     const attendees = await attendeeIds(tx, eventId);
     if (!attendees.includes(userId)) fail("not_attendee", "Você não está nesse rolê.");

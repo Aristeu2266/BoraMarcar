@@ -41,3 +41,6 @@ export class ValidationError extends Error {
     this.name = "ValidationError";
   }
 }
+
+export const groupNameSchema = z.string().trim().min(1, "Dê um nome ao grupo.").max(50, "Nome muito longo (máximo 50).");
+export const groupDescriptionSchema = z.string().trim().max(300, "Descrição muito longa (máximo 300).");

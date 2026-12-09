@@ -1,8 +1,9 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import postgres from "postgres";
 
 /*
  * Fluxo principal de ponta a ponta, como os amigos vão usar:
- * cadastro (sem aprovação) → calendário → rolê → presença →
+ * cadastro (sem aprovação) → grupo → calendário → rolê → presença →
  * proposta de horário com votação → aviso → chat. O login errado não apaga os campos.
  */
 
@@ -55,6 +56,30 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await signUp(biaPage, bia);
   });
 
+  await test.step("Ana cria um grupo e a Bia entra nele", async () => {
+    // O e2e não tem como entrar no Google de verdade: dá um Google de mentira à Ana direto no banco.
+    // A Bia também entra no grupo pelo banco, até existirem convites.
+    const sql = postgres(process.env.DATABASE_URL ?? "postgres://rolezeiros:rolezeiros@localhost:5432/rolezeiros", { max: 1 });
+    await sql`update users set google_sub = ${`e2e-${suffix}`}, google_email = ${`${ana.username}@example.com`} where username = ${ana.username}`;
+
+    await anaPage.goto("");
+    await dismissNotices(anaPage);
+    await expect(anaPage.getByRole("heading", { name: "Comece por um grupo" })).toBeVisible();
+    await anaPage.getByRole("button", { name: "+ Novo grupo" }).click();
+    const modal = anaPage.getByRole("dialog", { name: "Novo grupo" });
+    await modal.getByLabel("Nome do grupo").fill(`Galera ${suffix}`);
+    await modal.getByLabel("Descrição").fill("Grupo do teste");
+    await modal.getByRole("button", { name: "Criar grupo" }).click();
+    await expect(anaPage.getByRole("heading", { name: `Galera ${suffix}` })).toBeVisible();
+    await expect(anaPage.getByText("você é o dono")).toBeVisible();
+
+    const groupId = anaPage.url().split("/grupos/")[1];
+    await sql`insert into group_members (group_id, user_id) select ${groupId}, id from users where username = ${bia.username}`;
+    await sql.end();
+    await anaPage.reload();
+    await expect(anaPage.getByRole("region", { name: "Membros" }).getByRole("listitem").filter({ hasText: bia.name })).toBeVisible();
+  });
+
   await test.step("login errado mostra o erro sem apagar os campos", async () => {
     await login(adminPage, "admin", "senha-errada");
     await expect(adminPage.getByRole("alert")).toBeVisible();
@@ -88,8 +113,11 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await anaPage.getByLabel("Nome do rolê").fill(`Churras ${suffix}`);
     await anaPage.getByLabel("Chegada").fill("18:00");
     await anaPage.getByLabel("Local").fill("Casa da Ana");
+    // Só um grupo: já vem escolhido.
+    await expect(anaPage.getByLabel("Grupo")).toHaveValue(/.+/);
     await anaPage.getByRole("button", { name: "Criar rolê" }).click();
     await expect(anaPage.getByRole("heading", { name: `Churras ${suffix}` })).toBeVisible();
+    await expect(anaPage.getByRole("link", { name: `Galera ${suffix}` })).toBeVisible();
     await expect(anaPage.getByLabel("criador")).toBeVisible();
   });
 
@@ -188,6 +216,12 @@ test("API v1: cadastro com token Bearer, perfil e proteção contra outra origem
 
   const patched = await request.patch("api/v1/eu", { headers: auth, data: { nome: "Novo Nome" } });
   expect((await patched.json()).usuario.nome).toBe("Novo Nome");
+
+  // Grupos: conta sem Google não cria; a lista começa vazia.
+  expect(await (await request.get("api/v1/grupos", { headers: auth })).json()).toEqual({ grupos: [] });
+  const group = await request.post("api/v1/grupos", { headers: auth, data: { nome: "Do app" } });
+  expect(group.status()).toBe(403);
+  expect(await group.json()).toMatchObject({ erro: "google_required" });
 
   const repeated = await request.post("api/v1/auth/cadastro", { data: user });
   expect(repeated.status()).toBe(409);

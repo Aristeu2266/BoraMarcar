@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { recentComments } from "@/domain/comments";
 import { eventDetail } from "@/domain/queries";
+import Link from "next/link";
 import { Avatar } from "@/components/avatar";
+import { GroupIcon } from "@/components/group-icon";
 import { LiveRefresh } from "@/components/live-refresh";
 import { requireMember } from "@/lib/auth/current";
 import { formatInstant, localNow } from "@/lib/time";
@@ -26,7 +28,7 @@ export default async function EventPage({ params }: Params) {
   const db = getDb();
   const event = await eventDetail(db, id, user.id);
   if (!event) notFound();
-  const messages = await recentComments(db, id);
+  const messages = await recentComments(db, id, user.id);
   const n = event.attendees.length;
 
   return (
@@ -38,6 +40,10 @@ export default async function EventPage({ params }: Params) {
             📼 Esse rolê já começou. Agora é só leitura, mas o chat continua aberto.
           </p>
         )}
+        <Link href={`/grupos/${event.group.id}`} className="inline-flex items-center gap-2 text-sm font-semibold text-muted hover:text-text">
+          <GroupIcon id={event.group.id} name={event.group.name} size="sm" />
+          {event.group.name}
+        </Link>
         <EventHeader
           eventId={event.id}
           title={event.title}

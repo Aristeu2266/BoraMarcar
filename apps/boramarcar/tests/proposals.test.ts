@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { notifications, proposalVotes } from "@/db/schema";
 import { DomainError } from "@/domain/errors";
-import { changeEventDirectly, createEvent, joinEvent, leaveEvent } from "@/domain/events";
+import { changeEventDirectly, joinEvent, leaveEvent } from "@/domain/events";
 import { unseenNotices } from "@/domain/notifications";
 import {
   createProposal,
@@ -11,7 +11,7 @@ import {
   voteOnTimeProposal,
 } from "@/domain/proposals";
 import { eventDetail } from "@/domain/queries";
-import { at, db, makeUser, resetDb } from "./helpers";
+import { at, createEvent, db, makeUser, resetDb } from "./helpers";
 
 const NOW = at("2026-12-04", "12:00");
 const base = { title: "Bar", description: "", date: "2026-12-10", arrivalTime: "18:00", place: "Bar do Zé" };

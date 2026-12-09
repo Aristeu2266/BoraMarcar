@@ -1,22 +1,16 @@
-import { and, asc, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gt } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
-import { comments, events, users } from "@/db/schema";
+import { comments, users } from "@/db/schema";
 import { fail } from "./errors";
 import { publish } from "./live";
-import { isUuid } from "./shared";
+import { canSeeEvent } from "./shared";
 import { commentSchema, parseOrFail } from "./validation";
 
-/* Chat do rolê (RF15): qualquer membro escreve, inclusive em rolês passados. */
+/* Chat do rolê (RF15): qualquer membro do grupo do rolê escreve, inclusive em rolês passados. */
 
 export async function postComment(db: DbOrTx, userId: string, eventId: string, body: string, now = new Date()) {
   const text = parseOrFail(commentSchema, body);
-  if (!isUuid(eventId)) fail("event_not_found", "Rolê não encontrado.");
-  const [event] = await db
-    .select({ id: events.id })
-    .from(events)
-    .where(and(eq(events.id, eventId), isNull(events.deletedAt)))
-    .limit(1);
-  if (!event) fail("event_not_found", "Rolê não encontrado.");
+  if (!(await canSeeEvent(db, eventId, userId))) fail("event_not_found", "Rolê não encontrado.");
   const [comment] = await db.insert(comments).values({ eventId, userId, body: text, createdAt: now }).returning();
   await publish(db, { t: "chat", id: eventId });
   return comment;
@@ -54,14 +48,22 @@ function toMessage(r: MessageRow): ChatMessage {
   };
 }
 
-/** Carga inicial: as `limit` mensagens mais recentes, em ordem cronológica. */
-export async function recentComments(db: DbOrTx, eventId: string, limit = 200): Promise<ChatMessage[]> {
+/** Carga inicial: as `limit` mensagens mais recentes, em ordem cronológica. Vazio para quem não vê o rolê. */
+export async function recentComments(db: DbOrTx, eventId: string, viewerId: string, limit = 200): Promise<ChatMessage[]> {
+  if (!(await canSeeEvent(db, eventId, viewerId))) return [];
   const rows = await selectMessages(db).where(eq(comments.eventId, eventId)).orderBy(desc(comments.id)).limit(limit);
   return rows.reverse().map(toMessage);
 }
 
 /** Mensagens depois de um id (consulta periódica), em ordem cronológica. */
-export async function listComments(db: DbOrTx, eventId: string, afterId = 0, limit = 200): Promise<ChatMessage[]> {
+export async function listComments(
+  db: DbOrTx,
+  eventId: string,
+  viewerId: string,
+  afterId = 0,
+  limit = 200,
+): Promise<ChatMessage[]> {
+  if (!(await canSeeEvent(db, eventId, viewerId))) fail("event_not_found", "Rolê não encontrado.");
   const rows = await selectMessages(db)
     .where(and(eq(comments.eventId, eventId), gt(comments.id, afterId)))
     .orderBy(asc(comments.id))

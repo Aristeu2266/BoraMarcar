@@ -2,9 +2,9 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { events, notifications } from "@/db/schema";
 import { DomainError } from "@/domain/errors";
-import { changeEventDirectly, createEvent, joinEvent, leaveEvent, updateEventDetails } from "@/domain/events";
+import { changeEventDirectly, joinEvent, leaveEvent, updateEventDetails } from "@/domain/events";
 import { eventDetail, pastEvents, upcomingEvents } from "@/domain/queries";
-import { at, db, makeUser, resetDb } from "./helpers";
+import { at, createEvent, db, makeUser, resetDb } from "./helpers";
 
 const NOW = at("2026-12-04", "12:00");
 const base = { title: "Churrasco", description: "Leva carne", date: "2026-12-10", arrivalTime: "18:00", place: "Casa do Zé" };

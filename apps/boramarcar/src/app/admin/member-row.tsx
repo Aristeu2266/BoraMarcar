@@ -5,7 +5,7 @@ import { deleteMemberAction, memberStatusAction, resetPasswordAction } from "@/a
 import { Avatar } from "@/components/avatar";
 import { FormError } from "@/components/form-status";
 
-type Status = "pending" | "approved" | "rejected" | "disabled" | "deleted";
+type Status = "approved" | "disabled" | "deleted";
 
 export function MemberRow({
   member,
@@ -46,7 +46,7 @@ export function MemberRow({
         {member.status === "disabled" && (
           <button disabled={pending} onClick={() => status("enable")} className="btn-secondary btn-sm">Reativar</button>
         )}
-        {(member.status === "disabled" || member.status === "rejected") && !confirmDelete && (
+        {member.status === "disabled" && !confirmDelete && (
           <button disabled={pending} onClick={() => setConfirmDelete(true)} className="btn-danger btn-sm">Apagar</button>
         )}
       </div>

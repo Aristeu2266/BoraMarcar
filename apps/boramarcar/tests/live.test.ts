@@ -3,10 +3,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setAvailability } from "@/domain/availability";
 import { postComment } from "@/domain/comments";
 import { DomainError } from "@/domain/errors";
-import { createEvent, joinEvent } from "@/domain/events";
+import { joinEvent } from "@/domain/events";
 import { LIVE_CHANNEL, type LiveMessage } from "@/domain/live";
 import { createProposal } from "@/domain/proposals";
-import { TEST_DATABASE_URL, at, db, makeUser, resetDb } from "./helpers";
+import { TEST_DATABASE_URL, at, createEvent, db, makeUser, resetDb } from "./helpers";
 
 const NOW = at("2026-12-04", "12:00");
 const base = { title: "Bar", description: "", date: "2026-12-10", arrivalTime: "18:00", place: "Bar do Zé" };

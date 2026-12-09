@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { availabilityBetween, clearAvailability, eventsBetween, setAvailability } from "@/domain/availability";
 import { listComments, postComment } from "@/domain/comments";
 import { DomainError } from "@/domain/errors";
-import { createEvent, leaveEvent } from "@/domain/events";
+import { leaveEvent } from "@/domain/events";
 import { markNoticesSeen, unseenNotices } from "@/domain/notifications";
 import { joinEvent } from "@/domain/events";
 import { createProposal } from "@/domain/proposals";
-import { at, db, makeUser, resetDb } from "./helpers";
+import { at, createEvent, db, makeUser, resetDb } from "./helpers";
 
 const NOW = at("2026-12-04", "12:00");
 
@@ -14,12 +14,12 @@ beforeEach(resetDb);
 
 describe("disponibilidade", () => {
   it("marca o dia todo ou a partir de um horário, e conta por dia", async () => {
-    const [ana, bia, pendente] = [await makeUser("Ana"), await makeUser("Bia"), await makeUser("Zé", "pending")];
+    const [ana, bia, desativado] = [await makeUser("Ana"), await makeUser("Bia"), await makeUser("Zé", "disabled")];
     await setAvailability(db, ana.id, { day: "2026-12-12", availableFrom: null }, NOW);
     await setAvailability(db, bia.id, { day: "2026-12-12", availableFrom: "19:30" }, NOW);
-    await setAvailability(db, pendente.id, { day: "2026-12-12", availableFrom: null }, NOW);
+    await setAvailability(db, desativado.id, { day: "2026-12-12", availableFrom: null }, NOW);
     await setAvailability(db, bia.id, { day: "2026-12-13", availableFrom: null }, NOW);
-    const map = await availabilityBetween(db, "2026-12-01", "2026-12-31");
+    const map = await availabilityBetween(db, "2026-12-01", "2026-12-31", ana.id);
     expect(map.get("2026-12-12")?.map((d) => [d.displayName, d.availableFrom])).toEqual([
       ["Bia", "19:30"],
       ["Ana", null],
@@ -31,9 +31,9 @@ describe("disponibilidade", () => {
     const ana = await makeUser();
     await setAvailability(db, ana.id, { day: "2026-12-12", availableFrom: "18:00" }, NOW);
     await setAvailability(db, ana.id, { day: "2026-12-12", availableFrom: null }, NOW);
-    expect((await availabilityBetween(db, "2026-12-12", "2026-12-12")).get("2026-12-12")?.[0].availableFrom).toBeNull();
+    expect((await availabilityBetween(db, "2026-12-12", "2026-12-12", ana.id)).get("2026-12-12")?.[0].availableFrom).toBeNull();
     await clearAvailability(db, ana.id, "2026-12-12");
-    expect((await availabilityBetween(db, "2026-12-12", "2026-12-12")).size).toBe(0);
+    expect((await availabilityBetween(db, "2026-12-12", "2026-12-12", ana.id)).size).toBe(0);
   });
 
   it("não marca dia que já passou", async () => {
@@ -47,7 +47,7 @@ describe("disponibilidade", () => {
     const a = await createEvent(db, ana.id, { ...base, date: "2026-12-10" }, NOW);
     const b = await createEvent(db, ana.id, { ...base, date: "2026-12-11" }, NOW);
     await leaveEvent(db, ana.id, b.id, { confirmDelete: true }, NOW);
-    expect((await eventsBetween(db, "2026-12-01", "2026-12-31")).map((e) => e.id)).toEqual([a.id]);
+    expect((await eventsBetween(db, "2026-12-01", "2026-12-31", ana.id)).map((e) => e.id)).toEqual([a.id]);
   });
 });
 
@@ -57,12 +57,12 @@ describe("chat", () => {
     const event = await createEvent(db, ana.id, { title: "A", description: "", date: "2026-12-10", arrivalTime: "18:00", place: "X" }, NOW);
     const m1 = await postComment(db, bia.id, event.id, "  bora!  ", NOW);
     await postComment(db, ana.id, event.id, "foi ótimo", at("2026-12-11", "10:00"));
-    const all = await listComments(db, event.id);
+    const all = await listComments(db, event.id, ana.id);
     expect(all.map((m) => [m.user.displayName, m.body])).toEqual([
       ["Bia", "bora!"],
       ["Ana", "foi ótimo"],
     ]);
-    expect((await listComments(db, event.id, m1.id)).map((m) => m.body)).toEqual(["foi ótimo"]);
+    expect((await listComments(db, event.id, ana.id, m1.id)).map((m) => m.body)).toEqual(["foi ótimo"]);
     await expect(postComment(db, ana.id, event.id, "   ", NOW)).rejects.toThrow();
   });
 });

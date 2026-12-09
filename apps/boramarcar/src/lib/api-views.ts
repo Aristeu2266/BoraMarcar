@@ -1,0 +1,59 @@
+import "server-only";
+import type { GroupDetail, GroupSummary } from "@/domain/groups";
+import type { EventDetail, EventSummary } from "@/domain/queries";
+
+/* Como grupos e rolês saem na API (docs/api/openapi.yaml): nomes de campo em português, como as telas. */
+
+const person = (p: { id: string; displayName: string; avatarColor: string }) => ({ id: p.id, nome: p.displayName, corAvatar: p.avatarColor });
+
+export function apiGroup(g: GroupSummary) {
+  return {
+    id: g.id,
+    nome: g.name,
+    descricao: g.description,
+    donoId: g.ownerId,
+    membros: g.memberCount,
+    souDono: g.viewerIsOwner,
+    possoCriarRole: g.viewerCanCreateEvent,
+  };
+}
+
+export function apiGroupDetail(g: GroupDetail) {
+  return {
+    ...apiGroup(g),
+    quemCriaRole: g.createEventPolicy,
+    quemCriaConvite: g.createInvitePolicy,
+    listaDeMembros: g.members.map((m) => ({ ...person(m), usuario: m.username, entrouEm: m.joinedAt.toISOString(), dono: m.isOwner })),
+  };
+}
+
+export function apiEventSummary(e: EventSummary) {
+  return {
+    id: e.id,
+    nome: e.title,
+    data: e.date,
+    horario: e.arrivalTime,
+    local: e.place,
+    criadorId: e.creatorId,
+    grupo: { id: e.group.id, nome: e.group.name },
+    presentes: e.attendees.map(person),
+    euVou: e.viewerIsAttending,
+  };
+}
+
+export function apiEventDetail(e: EventDetail) {
+  return {
+    id: e.id,
+    nome: e.title,
+    descricao: e.description,
+    data: e.date,
+    horario: e.arrivalTime,
+    local: e.place,
+    criadorId: e.creatorId,
+    grupo: { id: e.group.id, nome: e.group.name },
+    comecou: e.started,
+    presentes: e.attendees.map((a) => ({ ...person(a), chegouEm: a.joinedAt.toISOString() })),
+    euVou: e.viewerIsAttending,
+    souCriador: e.viewerIsCreator,
+  };
+}

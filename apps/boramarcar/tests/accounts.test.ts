@@ -13,7 +13,7 @@ import {
 } from "@/domain/accounts";
 import { DomainError } from "@/domain/errors";
 import { createSession, generateSessionToken, hashToken, validateSessionToken } from "@/lib/auth/session";
-import { db, resetDb } from "./helpers";
+import { createEvent, db, joinDefaultGroup, resetDb } from "./helpers";
 
 async function expectCode(promise: Promise<unknown>, code: string) {
   await expect(promise).rejects.toSatisfy((e: unknown) => e instanceof DomainError && e.code === code);
@@ -45,9 +45,8 @@ describe("cadastro e login", () => {
     await expectCode(authenticate(db, "ana", "errada123"), "invalid_credentials");
     await expectCode(authenticate(db, "ninguem", "segredo123"), "invalid_credentials");
     expect((await authenticate(db, "ANA", "segredo123")).id).toBe(id);
-    // Rejeitada: só contas antigas, de quando havia aprovação.
-    await db.update(users).set({ status: "rejected" }).where(eq(users.id, id));
-    await expectCode(authenticate(db, "ana", "segredo123"), "account_rejected");
+    await changeMemberStatus(db, id, "disable");
+    await expectCode(authenticate(db, "ana", "segredo123"), "account_disabled");
   });
 });
 
@@ -127,13 +126,14 @@ describe("sessões", () => {
 
 describe("desativar membro", () => {
   it("tira a pessoa dos rolês futuros, passa a coroa e reconta a maioria", async () => {
-    const { createEvent, joinEvent } = await import("@/domain/events");
+    const { joinEvent } = await import("@/domain/events");
     const { createProposal, voteOnTimeProposal } = await import("@/domain/proposals");
     const { eventDetail } = await import("@/domain/queries");
     const now = new Date();
     const date = new Date(now.getTime() + 5 * 864e5).toISOString().slice(0, 10);
     const mk = async (u: string) => {
       const { id } = await signUp(db, { username: u, displayName: u, password: "segredo123" });
+      await joinDefaultGroup(id);
       return id;
     };
     const [ana, bia, caio, davi] = [await mk("ana"), await mk("bia"), await mk("caio"), await mk("davi")];
@@ -153,9 +153,9 @@ describe("desativar membro", () => {
 
 describe("desativar membro sozinho num rolê", () => {
   it("apaga o rolê futuro em que a pessoa era a única", async () => {
-    const { createEvent } = await import("@/domain/events");
     const date = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
     const { id: ana } = await signUp(db, { username: "ana", displayName: "Ana", password: "segredo123" });
+    await joinDefaultGroup(ana);
     const event = await createEvent(db, ana, { title: "Sozinha", description: "", date, arrivalTime: "18:00", place: "Bar" });
 
     await changeMemberStatus(db, ana, "disable");
@@ -167,22 +167,21 @@ describe("desativar membro sozinho num rolê", () => {
 describe("apagar membro", () => {
   const mk = async (u: string) => {
     const { id } = await signUp(db, { username: u, displayName: u.toUpperCase(), password: "segredo123" });
+    await joinDefaultGroup(id);
     return id;
   };
 
-  it("só vale para desativados e rejeitados", async () => {
+  it("só vale para desativados", async () => {
     const ana = await mk("ana");
     await expectCode(deleteMember(db, ana), "invalid_transition");
-    const { id: pendente } = await signUp(db, { username: "zezin", displayName: "Zé", password: "segredo123" });
-    await expectCode(deleteMember(db, pendente), "invalid_transition");
-    await db.update(users).set({ status: "rejected" }).where(eq(users.id, pendente));
-    await deleteMember(db, pendente);
-    await expectCode(deleteMember(db, pendente), "invalid_transition");
+    await changeMemberStatus(db, ana, "disable");
+    await deleteMember(db, ana);
+    await expectCode(deleteMember(db, ana), "invalid_transition");
     await expectCode(deleteMember(db, "nao-e-uuid"), "not_found");
   });
 
   it("anonimiza a conta, libera o usuário e mantém as mensagens como Ex-membro", async () => {
-    const { createEvent, joinEvent } = await import("@/domain/events");
+    const { joinEvent } = await import("@/domain/events");
     const { postComment, listComments } = await import("@/domain/comments");
     const { setAvailability } = await import("@/domain/availability");
     const date = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
@@ -199,7 +198,7 @@ describe("apagar membro", () => {
 
     const [row] = await db.select().from(users).where(eq(users.id, ana));
     expect(row).toMatchObject({ status: "deleted", displayName: "Ex-membro", username: `ex-membro-${ana}` });
-    const [msg] = await listComments(db, event.id);
+    const [msg] = await listComments(db, event.id, bia);
     expect(msg).toMatchObject({ body: "Bora!", user: { id: ana, displayName: "Ex-membro" } });
     expect(await db.select().from(sessions).where(eq(sessions.userId, ana))).toHaveLength(0);
     expect(await db.select().from(availabilities).where(eq(availabilities.userId, ana))).toHaveLength(0);
