@@ -42,6 +42,7 @@ WWW_ADDRESS=www.arist.eu
 APP_URL=https://arist.eu
 POSTGRES_PASSWORD=<openssl rand -hex 24>
 ADMIN_PASSWORD=<senha forte que você vai compartilhar com quem administra>
+GOOGLE_CLIENT_ID=<Client ID do Google, seção 8>
 HTTP_PORT=80
 HTTPS_PORT=443
 ```
@@ -126,3 +127,32 @@ editados, e com o `git fetch` funcionando sem senha (a deploy key de leitura do 
 exigir pull request, exigir os checks `BoraMarcar (lint, tipos, testes, build, e2e)` e `Imagem Docker e Compose`,
 bloquear force push e exclusão, sem lista de bypass. No plano grátis do GitHub isso só existe em repositório
 público (no privado, exige GitHub Pro), por isso o repositório é público.
+
+## 8. Login com Google (configuração única)
+O login com Google só precisa de um **Client ID** (não há segredo no servidor, ADR-024). Ele é criado no
+Google Cloud Console, com a conta Google de quem administra o app.
+
+1. Abra https://console.cloud.google.com, crie um projeto (ex.: `boramarcar`) e selecione-o.
+2. Vá em **Google Auth Platform** (menu ☰ > APIs e serviços > Tela de permissão OAuth, ou busque por
+   "Google Auth Platform") e clique em **Começar**:
+   - Nome do app: `BoraMarcar`; email de suporte: o seu.
+   - Público: **Externo**.
+   - Dados de contato: o seu email. Aceite a política e clique em **Criar**.
+3. Em **Branding** (Informações da marca): em Domínios autorizados, adicione `arist.eu`. A página inicial
+   (`https://arist.eu/boramarcar`) e o logo são opcionais. Salve.
+4. Em **Público-alvo**: clique em **Publicar app** e confirme, para passar de "Teste" para "Em produção".
+   Como o app só pede nome, email e foto (escopos básicos), não precisa de verificação do Google.
+   Em "Teste", só os emails da lista de usuários de teste conseguem entrar.
+5. Em **Clientes**: **Criar cliente** > Tipo **Aplicativo da Web**, nome `BoraMarcar web`.
+   - **Origens JavaScript autorizadas**: `https://arist.eu`, e para testar no seu PC também
+     `http://localhost` e `http://localhost:3000` (só o esquema, o domínio e a porta, sem caminho).
+   - **URIs de redirecionamento autorizados**: deixe vazio (o botão usa popup).
+   - Clique em **Criar** e copie o **ID do cliente** (`...apps.googleusercontent.com`).
+     A chave secreta que aparece junto **não** é usada: não precisa guardar.
+6. No servidor, coloque no `.env`: `GOOGLE_CLIENT_ID=<ID do cliente>` e rode `docker compose up -d`
+   (só recria o container do app). No seu PC, o mesmo no `.env` da raiz (Compose) ou no
+   `apps/boramarcar/.env.local` (`npm run dev`).
+7. Teste em `https://arist.eu/boramarcar/entrar`: o botão "Continuar com o Google" aparece abaixo do formulário.
+
+Se o botão mostrar erro de origem (`origin_mismatch`), confira a origem exata na etapa 5; mudanças no
+Console podem levar alguns minutos para valer.

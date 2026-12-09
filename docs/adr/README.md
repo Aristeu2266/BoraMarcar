@@ -11,7 +11,7 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [004](004-drizzle.md) | Drizzle como ORM | aceita |
 | [005](005-hospedagem.md) | Hospedagem no AWS Lightsail (plano grátis) | aceita |
 | [006](006-calendario-feito-a-mao.md) | Calendário feito à mão | aceita |
-| [007](007-aprovacao-e-admin.md) | Aprovação por status e admin separado | aceita |
+| [007](007-aprovacao-e-admin.md) | Aprovação por status e admin separado | aprovação substituída pela 024 |
 | [008](008-regras-de-votacao.md) | Regras de votação no servidor, com trava e expiração na leitura | aceita (em parte substituída pela 017) |
 | [009](009-polling.md) | Chat e avisos por consulta periódica | substituída pela 020 |
 | [010](010-avatar-iniciais.md) | Avatar com iniciais, sem upload | aceita |
@@ -28,3 +28,5 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [021](021-renomear-para-boramarcar.md) | Renomear o app de Rolezeiros para BoraMarcar, sem renomear o banco | aceita |
 | [022](022-tudo-redireciona-para-boramarcar.md) | Qualquer caminho fora do app redireciona para `/boramarcar`, por enquanto | aceita |
 | [023](023-apagar-conta-como-ex-membro.md) | Apagar conta anonimizando a linha, com o histórico como "Ex-membro" | aceita |
+| [024](024-cadastro-livre-e-login-com-google.md) | Cadastro livre e login com Google por ID token verificado no servidor | aceita |
+| [025](025-api-http-versionada.md) | API HTTP versionada com OpenAPI e sessão por cookie ou Bearer | aceita |

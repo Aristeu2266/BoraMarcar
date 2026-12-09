@@ -1,0 +1,292 @@
+openapi: 3.1.0
+info:
+  title: BoraMarcar API
+  version: "1"
+  description: |
+    API HTTP do BoraMarcar (docs/adr/025). O site e o futuro app de celular usam as mesmas rotas, que chamam
+    as mesmas regras de `src/domain`. Começa com contas; cada entrega acrescenta as rotas da sua parte.
+
+    **Sessão:** no site, cookie httpOnly `boramarcar_session`. No app, peça `"sessao": "token"` no login e mande
+    `Authorization: Bearer <token>` nas chamadas seguintes. A sessão vale 30 dias e é renovada com o uso.
+
+    **CSRF:** com cookie, pedidos que mudam algo precisam do `Origin` do próprio site e de corpo JSON.
+
+    **Erros:** sempre no formato `Erro`, com o status HTTP correspondente.
+servers:
+  - url: https://arist.eu/boramarcar/api/v1
+  - url: http://localhost:3000/boramarcar/api/v1
+security:
+  - cookie: []
+  - bearer: []
+
+paths:
+  /auth/cadastro:
+    post:
+      operationId: cadastrar
+      summary: Cria conta com usuário e senha e já entra
+      description: A conta nasce ativa, sem aprovação. Limite de 5 cadastros por hora por IP.
+      tags: [Autenticação]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuario, nome, senha]
+              properties:
+                usuario: { $ref: "#/components/schemas/NomeDeUsuario" }
+                nome: { $ref: "#/components/schemas/NomeDeExibicao" }
+                senha: { type: string, minLength: 8, maxLength: 128 }
+                sessao: { $ref: "#/components/schemas/ModoDeSessao" }
+      responses:
+        "201":
+          description: Conta criada e sessão aberta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Login" }
+        "409": { $ref: "#/components/responses/Erro", description: "`username_taken`" }
+        "422": { $ref: "#/components/responses/Erro" }
+        "429": { $ref: "#/components/responses/Erro" }
+
+  /auth/login:
+    post:
+      operationId: entrar
+      summary: Entra com usuário e senha
+      description: Limite de 10 erros em 15 minutos por usuário e por IP. O admin global só entra pelo site.
+      tags: [Autenticação]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuario, senha]
+              properties:
+                usuario: { type: string }
+                senha: { type: string }
+                sessao: { $ref: "#/components/schemas/ModoDeSessao" }
+      responses:
+        "200":
+          description: Sessão aberta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Login" }
+        "401": { $ref: "#/components/responses/Erro", description: "`invalid_credentials`" }
+        "403": { $ref: "#/components/responses/Erro", description: "`account_disabled` ou `admin_sem_api`" }
+        "429": { $ref: "#/components/responses/Erro" }
+
+  /auth/google:
+    post:
+      operationId: entrarComGoogle
+      summary: Entra ou cria conta com o Google
+      description: |
+        Recebe o ID token do Google (botão do Google Identity Services no site, SDK do Google no celular),
+        conferido no servidor: assinatura, `aud` igual ao Client ID, emissor, validade e email confirmado.
+
+        - Conta Google já ligada: entra (`200`, `situacao: logado`).
+        - Primeiro acesso sem `usuario`: `200` com `situacao: primeiro_acesso` e sugestões; o cliente pergunta
+          usuário e nome e chama de novo com o mesmo `idToken` (vale 1 hora).
+        - Primeiro acesso com `usuario` e `nome`: cria a conta, sem senha, e entra (`201`).
+      tags: [Autenticação]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken]
+              properties:
+                idToken: { type: string, description: "JWT entregue pelo Google" }
+                usuario: { $ref: "#/components/schemas/NomeDeUsuario" }
+                nome: { $ref: "#/components/schemas/NomeDeExibicao" }
+                sessao: { $ref: "#/components/schemas/ModoDeSessao" }
+      responses:
+        "200":
+          description: Logado, ou primeiro acesso
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/LoginGoogle"
+                  - $ref: "#/components/schemas/PrimeiroAcesso"
+        "201":
+          description: Conta criada no primeiro acesso e sessão aberta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginGoogle" }
+        "401": { $ref: "#/components/responses/Erro", description: "`google_invalid` ou `google_unverified`" }
+        "403": { $ref: "#/components/responses/Erro", description: "`account_disabled`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`username_taken`" }
+        "422": { $ref: "#/components/responses/Erro" }
+        "429": { $ref: "#/components/responses/Erro" }
+        "503": { $ref: "#/components/responses/Erro", description: "`google_disabled`: servidor sem GOOGLE_CLIENT_ID" }
+
+  /auth/sair:
+    post:
+      operationId: sair
+      summary: Encerra a sessão atual
+      tags: [Autenticação]
+      responses:
+        "204": { description: Sessão encerrada (ou já não existia) }
+
+  /eu:
+    get:
+      operationId: verConta
+      summary: A própria conta
+      tags: [Conta]
+      responses:
+        "200":
+          description: Conta
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [usuario]
+                properties:
+                  usuario: { $ref: "#/components/schemas/Usuario" }
+        "401": { $ref: "#/components/responses/Erro" }
+    patch:
+      operationId: editarConta
+      summary: Muda nome e cor do avatar
+      description: Campos ausentes ficam como estão.
+      tags: [Conta]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { $ref: "#/components/schemas/NomeDeExibicao" }
+                corAvatar: { type: string, description: "Uma das cores da paleta do app", example: "#1d4ed8" }
+      responses:
+        "200":
+          description: Conta atualizada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [usuario]
+                properties:
+                  usuario: { $ref: "#/components/schemas/Usuario" }
+        "401": { $ref: "#/components/responses/Erro" }
+        "422": { $ref: "#/components/responses/Erro" }
+
+  /eu/google:
+    post:
+      operationId: ligarGoogle
+      summary: Liga uma conta Google à conta logada
+      description: Depois disso a pessoa entra com senha ou com o Google. Uma conta Google liga a uma conta só.
+      tags: [Conta]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken]
+              properties:
+                idToken: { type: string }
+      responses:
+        "200":
+          description: Google ligado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [usuario]
+                properties:
+                  usuario: { $ref: "#/components/schemas/Usuario" }
+        "401": { $ref: "#/components/responses/Erro" }
+        "409": { $ref: "#/components/responses/Erro", description: "`google_in_use` ou `google_already_linked`" }
+
+components:
+  securitySchemes:
+    cookie:
+      type: apiKey
+      in: cookie
+      name: boramarcar_session
+    bearer:
+      type: http
+      scheme: bearer
+
+  responses:
+    Erro:
+      description: Erro de negócio ou de validação
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erro" }
+
+  schemas:
+    Erro:
+      type: object
+      required: [erro, mensagem]
+      properties:
+        erro: { type: string, description: "Código curto e estável", example: "username_taken" }
+        mensagem: { type: string, description: "Texto pronto para mostrar à pessoa", example: "Esse usuário já existe." }
+
+    NomeDeUsuario:
+      type: string
+      pattern: "^[A-Za-z0-9_.]{3,24}$"
+      description: Único, guardado em minúsculas. É por ele que se acha uma pessoa.
+      example: ana.souza
+
+    NomeDeExibicao:
+      type: string
+      minLength: 1
+      maxLength: 40
+      example: Ana
+
+    ModoDeSessao:
+      type: string
+      enum: [cookie, token]
+      default: cookie
+      description: "`token` devolve o token no corpo (app); `cookie` grava o cookie httpOnly (site)."
+
+    Usuario:
+      type: object
+      required: [id, usuario, nome, corAvatar, google, temSenha]
+      properties:
+        id: { type: string, format: uuid }
+        usuario: { type: string }
+        nome: { type: string }
+        corAvatar: { type: string, example: "#1d4ed8" }
+        google:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+        temSenha: { type: boolean }
+
+    Login:
+      type: object
+      required: [usuario]
+      properties:
+        usuario: { $ref: "#/components/schemas/Usuario" }
+        token: { type: string, description: "Só com `sessao: token`" }
+        expiraEm: { type: string, format: date-time, description: "Só com `sessao: token`" }
+
+    LoginGoogle:
+      allOf:
+        - $ref: "#/components/schemas/Login"
+        - type: object
+          required: [situacao]
+          properties:
+            situacao: { const: logado }
+
+    PrimeiroAcesso:
+      type: object
+      required: [situacao, sugestao]
+      properties:
+        situacao: { const: primeiro_acesso }
+        sugestao:
+          type: object
+          required: [usuario, nome]
+          properties:
+            usuario: { type: string, description: "Livre no momento, tirado do email; vazio se não achar" }
+            nome: { type: string, description: "Nome da conta Google" }

@@ -51,5 +51,5 @@ Tudo em Docker Compose, igual na máquina e no servidor.
 | `apps/boramarcar` | App Next.js (telas, regras de negócio, testes) |
 | `caddy/` | Caddyfile e a página da raiz |
 | `scripts/` | Backup e restauração do banco, e o `deploy.sh` que o deploy automático roda no servidor |
-| `docs/` | [Decisões de arquitetura](docs/adr/README.md), [regras de negócio](docs/regras-de-negocio.md) e [deploy](docs/deploy.md) |
+| `docs/` | [Decisões de arquitetura](docs/adr/README.md), [regras de negócio](docs/regras-de-negocio.md), [API (OpenAPI)](docs/api/openapi.yaml) e [deploy](docs/deploy.md) |
 | `.github/workflows` | CI (lint, tipos, testes, build, e2e e imagem Docker) e deploy automático: todo merge na `main` com CI verde vai para o ar |
