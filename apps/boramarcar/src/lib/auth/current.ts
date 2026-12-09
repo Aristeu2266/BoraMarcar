@@ -27,22 +27,35 @@ export async function deleteSessionCookie() {
   (await cookies()).set(SESSION_COOKIE, "", { ...cookieOptions(new Date(0)), maxAge: 0 });
 }
 
+/**
+ * Token da sessão da requisição: `Authorization: Bearer <token>` (app de celular, docs/adr/025)
+ * ou, no site, o cookie httpOnly. Os dois são a mesma sessão na mesma tabela.
+ */
+export async function sessionToken(): Promise<{ token: string; via: "bearer" | "cookie" } | null> {
+  const authorization = (await headers()).get("authorization");
+  const bearer = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (bearer) return { token: bearer, via: "bearer" };
+  const cookie = (await cookies()).get(SESSION_COOKIE)?.value;
+  return cookie ? { token: cookie, via: "cookie" } : null;
+}
+
 /** Sessão da requisição atual, validada uma vez por renderização (React cache). */
 export const getCurrentSession = cache(async () => {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!token) return null;
-  return validateSessionToken(getDb(), token);
+  const found = await sessionToken();
+  if (!found) return null;
+  const session = await validateSessionToken(getDb(), found.token);
+  return session ? { ...session, via: found.via } : null;
 });
 
 export type Member = SessionUser & { role: "member"; status: "approved" };
 
-/** Para páginas e ações de membro: manda para o login, para a espera ou para o admin. */
+/** Para páginas e ações de membro: manda para o login ou para o admin. */
 export async function requireMember(): Promise<Member> {
   const current = await getCurrentSession();
   if (!current) redirect("/entrar");
   const { user } = current;
   if (user.role === "admin") redirect("/admin");
-  if (user.status !== "approved") redirect("/aguardando");
+  if (user.status !== "approved") redirect("/entrar");
   return user as Member;
 }
 

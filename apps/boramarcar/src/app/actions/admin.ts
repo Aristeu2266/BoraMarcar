@@ -6,7 +6,7 @@ import { changeMemberStatus, deleteMember, resetMemberPassword } from "@/domain/
 import { runAction, type ActionState } from "@/lib/action";
 import { requireAdmin } from "@/lib/auth/current";
 
-const ACTIONS = ["approve", "reject", "disable", "enable"] as const;
+const ACTIONS = ["disable", "enable"] as const;
 
 export async function memberStatusAction(userId: string, action: (typeof ACTIONS)[number]): Promise<ActionState> {
   await requireAdmin();

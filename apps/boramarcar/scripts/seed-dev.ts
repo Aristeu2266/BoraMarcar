@@ -1,6 +1,6 @@
 /**
  * Dados de exemplo para desenvolvimento: 5 amigos aprovados (senha "rolezeiro"),
- * um pendente, disponibilidades e dois rolês com votação aberta.
+ * uma conta desativada, disponibilidades e dois rolês com votação aberta.
  * Uso: npm run db:seed
  */
 import { eq } from "drizzle-orm";
@@ -35,7 +35,7 @@ async function main() {
     const [u] = await db.insert(users).values({ username, displayName, avatarColor, passwordHash, status: "approved" }).returning();
     people.push(u);
   }
-  await db.insert(users).values({ username: "fabi", displayName: "Fabiana", avatarColor: "#a21caf", passwordHash, status: "pending" });
+  await db.insert(users).values({ username: "fabi", displayName: "Fabiana", avatarColor: "#a21caf", passwordHash, status: "disabled" });
 
   const today = localNow().date;
   for (let i = 1; i <= 20; i++) {

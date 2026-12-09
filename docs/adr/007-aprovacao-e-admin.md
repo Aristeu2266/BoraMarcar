@@ -1,6 +1,6 @@
 # ADR-007: Aprovação por status e admin separado
 
-**Status:** aceita (status `deleted` e exclusão de contas na ADR-023)
+**Status:** aprovação de contas substituída pela ADR-024 (cadastro livre); o admin separado continua. Status `deleted` e exclusão de contas na ADR-023
 
 ## Decisão
 Campo `status` na conta (`pending`, `approved`, `rejected`, `disabled`) e um único usuário `admin`

@@ -36,9 +36,18 @@ export class RateLimiter {
   }
 }
 
-const globalForLimiter = globalThis as unknown as { loginLimiter?: RateLimiter; adminLimiter?: RateLimiter };
+const globalForLimiter = globalThis as unknown as {
+  loginLimiter?: RateLimiter;
+  adminLimiter?: RateLimiter;
+  signupLimiter?: RateLimiter;
+  googleLimiter?: RateLimiter;
+};
 
 /** Membros: 10 erros em 15 minutos por usuário ou IP. */
 export const loginLimiter = (globalForLimiter.loginLimiter ??= new RateLimiter(10, 15 * 60 * 1000));
 /** Admin (senha compartilhada): 5 erros em 15 minutos. */
 export const adminLimiter = (globalForLimiter.adminLimiter ??= new RateLimiter(5, 15 * 60 * 1000));
+/** Cadastros: 5 contas novas por hora por IP (docs/adr/024). */
+export const signupLimiter = (globalForLimiter.signupLimiter ??= new RateLimiter(5, 60 * 60 * 1000));
+/** Login com Google: 30 chamadas em 15 minutos por IP. */
+export const googleLimiter = (globalForLimiter.googleLimiter ??= new RateLimiter(30, 15 * 60 * 1000));

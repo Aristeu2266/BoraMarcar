@@ -9,13 +9,13 @@ import { MemberRow } from "./member-row";
 export const metadata: Metadata = { title: "Admin" };
 
 const SECTIONS = [
-  { status: "pending", title: "Esperando aprovação", empty: "Ninguém na fila." },
   { status: "approved", title: "Membros ativos", empty: "Nenhum membro ainda." },
   { status: "disabled", title: "Desativados", empty: null },
+  // Só contas antigas, de quando o cadastro pedia aprovação (docs/adr/024).
   { status: "rejected", title: "Rejeitados", empty: null },
 ] as const;
 
-/** Tela do admin (RF02): só contas. O admin não vê rolês. */
+/** Tela do admin (RF02): só contas. O cadastro é livre; o admin desativa, reativa, gera senha e apaga. */
 export default async function AdminPage() {
   await requireAdmin();
   const members = await listMembers(getDb());
