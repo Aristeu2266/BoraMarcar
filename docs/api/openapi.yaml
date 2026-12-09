@@ -4,7 +4,8 @@ info:
   version: "1"
   description: |
     API HTTP do BoraMarcar (docs/adr/025). O site e o futuro app de celular usam as mesmas rotas, que chamam
-    as mesmas regras de `src/domain`. Começa com contas; cada entrega acrescenta as rotas da sua parte.
+    as mesmas regras de `src/domain`. Cada entrega acrescenta as rotas da sua parte: contas, grupos e rolês
+    por enquanto; propostas, votos e chat vêm na sequência.
 
     **Sessão:** no site, cookie httpOnly `boramarcar_session`. No app, peça `"sessao": "token"` no login e mande
     `Authorization: Bearer <token>` nas chamadas seguintes. A sessão vale 30 dias e é renovada com o uso.
@@ -203,6 +204,200 @@ paths:
         "401": { $ref: "#/components/responses/Erro" }
         "409": { $ref: "#/components/responses/Erro", description: "`google_in_use` ou `google_already_linked`" }
 
+  /grupos:
+    get:
+      operationId: listarGrupos
+      summary: Meus grupos, na ordem em que entrei
+      tags: [Grupos]
+      responses:
+        "200":
+          description: Grupos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [grupos]
+                properties:
+                  grupos: { type: array, items: { $ref: "#/components/schemas/Grupo" } }
+        "401": { $ref: "#/components/responses/Erro" }
+    post:
+      operationId: criarGrupo
+      summary: Cria um grupo; quem cria é o dono
+      description: Só contas com Google, até 3 grupos ativos como dono. Nome único entre os grupos do mesmo dono.
+      tags: [Grupos]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 50 }
+                descricao: { type: string, maxLength: 300 }
+      responses:
+        "201":
+          description: Grupo criado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [grupo]
+                properties:
+                  grupo: { $ref: "#/components/schemas/GrupoDetalhado" }
+        "403": { $ref: "#/components/responses/Erro", description: "`google_required`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`group_limit` ou `group_name_taken`" }
+        "422": { $ref: "#/components/responses/Erro" }
+
+  /grupos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verGrupo
+      summary: O grupo com os membros
+      description: Para quem não é membro, o grupo não existe (404).
+      tags: [Grupos]
+      responses:
+        "200":
+          description: Grupo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [grupo]
+                properties:
+                  grupo: { $ref: "#/components/schemas/GrupoDetalhado" }
+        "404": { $ref: "#/components/responses/Erro", description: "`group_not_found`" }
+    patch:
+      operationId: editarGrupo
+      summary: Muda nome e descrição (só o dono)
+      tags: [Grupos]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 50 }
+                descricao: { type: string, maxLength: 300 }
+      responses:
+        "200":
+          description: Grupo atualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [grupo]
+                properties:
+                  grupo: { $ref: "#/components/schemas/GrupoDetalhado" }
+        "403": { $ref: "#/components/responses/Erro", description: "`not_owner`" }
+        "404": { $ref: "#/components/responses/Erro" }
+        "409": { $ref: "#/components/responses/Erro", description: "`group_name_taken`" }
+
+  /roles:
+    get:
+      operationId: listarRoles
+      summary: Próximos rolês dos meus grupos
+      tags: [Rolês]
+      parameters:
+        - { name: grupo, in: query, required: false, schema: { type: string, format: uuid }, description: "Só deste grupo" }
+      responses:
+        "200":
+          description: Rolês que ainda não começaram, do mais próximo ao mais distante
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [roles]
+                properties:
+                  roles: { type: array, items: { $ref: "#/components/schemas/RoleResumo" } }
+    post:
+      operationId: criarRole
+      summary: Cria um rolê num grupo
+      description: Quem cria entra com presença marcada e a coroa de criador. Depende de "Quem pode criar um rolê" no grupo.
+      tags: [Rolês]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grupoId, nome, data, horario, local]
+              properties:
+                grupoId: { type: string, format: uuid }
+                nome: { type: string, maxLength: 80 }
+                descricao: { type: string, maxLength: 2000 }
+                data: { type: string, format: date, example: "2026-12-20" }
+                horario: { type: string, pattern: "^\\d{2}:\\d{2}$", example: "19:00" }
+                local: { type: string, maxLength: 200 }
+      responses:
+        "201":
+          description: Rolê criado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [role]
+                properties:
+                  role: { $ref: "#/components/schemas/Role" }
+        "403": { $ref: "#/components/responses/Erro", description: "`cannot_create_event`" }
+        "404": { $ref: "#/components/responses/Erro", description: "`group_not_found`" }
+        "422": { $ref: "#/components/responses/Erro", description: "`invalid`, `group_required` ou `in_the_past`" }
+
+  /roles/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verRole
+      summary: O rolê (só para membros do grupo dele)
+      tags: [Rolês]
+      responses:
+        "200":
+          description: Rolê
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [role]
+                properties:
+                  role: { $ref: "#/components/schemas/Role" }
+        "404": { $ref: "#/components/responses/Erro", description: "`event_not_found`" }
+
+  /roles/{id}/presenca:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: marcarPresenca
+      summary: Marca presença ("Eu vou!")
+      tags: [Rolês]
+      responses:
+        "204": { description: Presença marcada (ou já estava) }
+        "404": { $ref: "#/components/responses/Erro" }
+        "409": { $ref: "#/components/responses/Erro", description: "`event_started`" }
+    delete:
+      operationId: desmarcarPresenca
+      summary: Desmarca presença
+      description: |
+        Criador com outros presentes passa a coroa para quem chegou primeiro. Criador sozinho precisa de
+        `confirmarApagar=true`, e o rolê é apagado; sem isso, 409 `confirm_delete_required`.
+      tags: [Rolês]
+      parameters:
+        - { name: confirmarApagar, in: query, required: false, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Resultado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [resultado]
+                properties:
+                  resultado: { type: string, enum: [saiu, coroa_passada, role_apagado] }
+                  novoCriadorId: { type: string, format: uuid }
+        "404": { $ref: "#/components/responses/Erro" }
+        "409": { $ref: "#/components/responses/Erro", description: "`confirm_delete_required`, `not_attendee` ou `event_started`" }
+
 components:
   securitySchemes:
     cookie:
@@ -290,3 +485,98 @@ components:
           properties:
             usuario: { type: string, description: "Livre no momento, tirado do email; vazio se não achar" }
             nome: { type: string, description: "Nome da conta Google" }
+
+    Pessoa:
+      type: object
+      required: [id, nome, corAvatar]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        corAvatar: { type: string }
+
+    Politica:
+      type: string
+      enum: [anyone, selected, owner]
+      description: "Qualquer membro, membros escolhidos ou só o dono"
+
+    Grupo:
+      type: object
+      required: [id, nome, descricao, donoId, membros, souDono, possoCriarRole]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        descricao: { type: string }
+        donoId: { type: string, format: uuid }
+        membros: { type: integer, description: "Quantos membros" }
+        souDono: { type: boolean }
+        possoCriarRole: { type: boolean }
+
+    GrupoDetalhado:
+      allOf:
+        - $ref: "#/components/schemas/Grupo"
+        - type: object
+          required: [quemCriaRole, quemCriaConvite, listaDeMembros]
+          properties:
+            quemCriaRole: { $ref: "#/components/schemas/Politica" }
+            quemCriaConvite: { $ref: "#/components/schemas/Politica" }
+            listaDeMembros:
+              type: array
+              description: Dono primeiro, depois por ordem de entrada
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/Pessoa"
+                  - type: object
+                    required: [usuario, entrouEm, dono]
+                    properties:
+                      usuario: { type: string }
+                      entrouEm: { type: string, format: date-time }
+                      dono: { type: boolean }
+
+    RoleResumo:
+      type: object
+      required: [id, nome, data, horario, local, criadorId, grupo, presentes, euVou]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        data: { type: string, format: date }
+        horario: { type: string, example: "19:00" }
+        local: { type: string }
+        criadorId: { type: string, format: uuid }
+        grupo:
+          type: object
+          required: [id, nome]
+          properties:
+            id: { type: string, format: uuid }
+            nome: { type: string }
+        presentes: { type: array, items: { $ref: "#/components/schemas/Pessoa" }, description: "Em ordem de chegada" }
+        euVou: { type: boolean }
+
+    Role:
+      type: object
+      required: [id, nome, descricao, data, horario, local, criadorId, grupo, comecou, presentes, euVou, souCriador]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        descricao: { type: string }
+        data: { type: string, format: date }
+        horario: { type: string, example: "19:00" }
+        local: { type: string }
+        criadorId: { type: string, format: uuid }
+        grupo:
+          type: object
+          required: [id, nome]
+          properties:
+            id: { type: string, format: uuid }
+            nome: { type: string }
+        comecou: { type: boolean, description: "Já começou: só leitura, menos o chat" }
+        presentes:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/Pessoa"
+              - type: object
+                required: [chegouEm]
+                properties:
+                  chegouEm: { type: string, format: date-time }
+        euVou: { type: boolean }
+        souCriador: { type: boolean }
