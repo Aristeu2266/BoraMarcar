@@ -5,7 +5,7 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 
 | # | Decisão | Status |
 | --- | --- | --- |
-| [001](001-next-em-subcaminho.md) | App Next.js em `/boramarcar`, raiz em branco | aceita |
+| [001](001-next-em-subcaminho.md) | App Next.js em `/boramarcar`, raiz em branco | aceita (raiz substituída pela 022) |
 | [002](002-postgresql.md) | PostgreSQL como banco | aceita |
 | [003](003-autenticacao-propria.md) | Autenticação própria com sessão no banco | aceita |
 | [004](004-drizzle.md) | Drizzle como ORM | aceita |
@@ -26,3 +26,4 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [019](019-mudanca-de-data.md) | Data do rolê pode mudar, por proposta decidida pelo criador | aceita |
 | [020](020-tempo-real-com-sse-e-listen-notify.md) | Tempo real com Server-Sent Events e LISTEN/NOTIFY do Postgres | aceita |
 | [021](021-renomear-para-boramarcar.md) | Renomear o app de Rolezeiros para BoraMarcar, sem renomear o banco | aceita |
+| [022](022-tudo-redireciona-para-boramarcar.md) | Qualquer caminho fora do app redireciona para `/boramarcar`, por enquanto | aceita |
