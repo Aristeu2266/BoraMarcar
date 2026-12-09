@@ -20,7 +20,7 @@ técnicas em [docs/adr](../../docs/adr/README.md).
 | Framework | Next.js 16 (App Router, Server Actions, `basePath: /boramarcar`) |
 | UI | React 19 + Tailwind CSS 4, sem biblioteca de componentes |
 | Banco | PostgreSQL 17 + Drizzle ORM (postgres.js) |
-| Auth | Própria: Argon2id + sessão no banco (só o hash do token) + cookie HttpOnly |
+| Auth | Própria: Argon2id + login com Google (ID token conferido com `jose`) + sessão no banco (só o hash do token) em cookie HttpOnly ou Bearer |
 | Testes | Vitest (unitário e integração com Postgres real) + Playwright (e2e no celular) |
 | Infra | Docker (standalone), Caddy, GitHub Actions |
 
@@ -28,8 +28,8 @@ técnicas em [docs/adr](../../docs/adr/README.md).
 
 ```
 src/
-  app/            rotas (telas, Server Actions em app/actions, APIs do chat, dos avisos e do tempo real em app/api)
-    (auth)/       entrar, cadastro, aguardando
+  app/            rotas (telas, Server Actions em app/actions, API v1 em app/api/v1, chat, avisos e tempo real em app/api)
+    (auth)/       entrar e cadastro (com Google e primeiro acesso)
     (app)/        área do membro: início (calendário), rolês, perfil
     admin/        tela do admin
   domain/         regras de negócio puras + acesso a dados (sem Next)

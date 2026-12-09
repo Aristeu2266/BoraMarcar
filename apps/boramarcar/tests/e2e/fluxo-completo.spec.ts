@@ -2,7 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 
 /*
  * Fluxo principal de ponta a ponta, como os amigos vão usar:
- * cadastro → aprovação pelo admin → calendário → rolê → presença →
+ * cadastro (sem aprovação) → calendário → rolê → presença →
  * proposta de horário com votação → aviso → chat. O login errado não apaga os campos.
  */
 
@@ -23,7 +23,8 @@ async function signUp(page: Page, user: typeof ana) {
   await page.getByLabel("Senha", { exact: true }).fill(user.password);
   await page.getByLabel("Repita a senha").fill(user.password);
   await page.getByRole("button", { name: "Criar conta" }).click();
-  await expect(page.getByText("está esperando o admin aprovar")).toBeVisible();
+  // A conta já nasce ativa: cai direto no calendário.
+  await expect(page).toHaveURL(/boramarcar\/?$/);
 }
 
 async function login(page: Page, username: string, password: string) {
@@ -49,12 +50,9 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
   const biaPage = await newPage(browser);
   const adminPage = await newPage(browser);
 
-  await test.step("cadastro deixa a conta pendente", async () => {
+  await test.step("cadastro entra direto, sem aprovação", async () => {
     await signUp(anaPage, ana);
     await signUp(biaPage, bia);
-    // Pendente não acessa o app.
-    await anaPage.goto("");
-    await expect(anaPage).toHaveURL(/aguardando/);
   });
 
   await test.step("login errado mostra o erro sem apagar os campos", async () => {
@@ -62,21 +60,12 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await expect(adminPage.getByRole("alert")).toBeVisible();
     await expect(adminPage.getByLabel("Usuário")).toHaveValue("admin");
     await expect(adminPage.getByLabel("Senha")).toHaveValue("senha-errada");
-  });
-
-  await test.step("admin aprova as duas contas", async () => {
     await login(adminPage, "admin", ADMIN_PASSWORD);
     await expect(adminPage).toHaveURL(/admin/);
-    for (const user of [ana, bia]) {
-      const row = adminPage.getByRole("listitem").filter({ hasText: `@${user.username}` });
-      await row.getByRole("button", { name: "Aprovar" }).click();
-      await expect(adminPage.getByRole("listitem").filter({ hasText: `@${user.username}` }).getByRole("button", { name: "Desativar" })).toBeVisible();
-    }
   });
 
   await test.step("Ana marca que está livre e cria um rolê", async () => {
-    await anaPage.goto("aguardando");
-    await expect(anaPage).toHaveURL(/boramarcar\/?$/);
+    await anaPage.goto("");
     await dismissNotices(anaPage);
 
     // Marca hoje como livre pelo modal do dia e segue para "Marcar rolê" num dia futuro.
@@ -182,4 +171,36 @@ test("rotas do app exigem login", async ({ page }) => {
   await expect(page).toHaveURL(/entrar/);
   const res = await page.request.get("api/avisos");
   expect(res.status()).toBe(401);
+});
+
+test("API v1: cadastro com token Bearer, perfil e proteção contra outra origem", async ({ request }) => {
+  const user = { usuario: `api_${suffix}`, nome: "Pela API", senha: "senhadaapi1" };
+
+  const created = await request.post("api/v1/auth/cadastro", { data: { ...user, sessao: "token" } });
+  expect(created.status()).toBe(201);
+  const body = await created.json();
+  expect(body.usuario).toMatchObject({ usuario: user.usuario, nome: "Pela API", google: null, temSenha: true });
+  expect(body.token).toBeTruthy();
+
+  const auth = { Authorization: `Bearer ${body.token}` };
+  const me = await request.get("api/v1/eu", { headers: auth });
+  expect((await me.json()).usuario.usuario).toBe(user.usuario);
+
+  const patched = await request.patch("api/v1/eu", { headers: auth, data: { nome: "Novo Nome" } });
+  expect((await patched.json()).usuario.nome).toBe("Novo Nome");
+
+  const repeated = await request.post("api/v1/auth/cadastro", { data: user });
+  expect(repeated.status()).toBe(409);
+  expect(await repeated.json()).toMatchObject({ erro: "username_taken" });
+
+  const wrong = await request.post("api/v1/auth/login", { data: { usuario: user.usuario, senha: "errada123" } });
+  expect(wrong.status()).toBe(401);
+  expect((await wrong.json()).mensagem).toBe("Usuário ou senha incorretos.");
+
+  // Com cookie, um pedido vindo de outro site é recusado (CSRF).
+  const crossSite = await request.post("api/v1/auth/sair", { headers: { Origin: "https://evil.example" } });
+  expect(crossSite.status()).toBe(403);
+
+  expect((await request.post("api/v1/auth/sair", { headers: auth })).status()).toBe(204);
+  expect((await request.get("api/v1/eu", { headers: auth })).status()).toBe(401);
 });

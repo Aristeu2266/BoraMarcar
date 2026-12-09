@@ -22,6 +22,8 @@ import {
  */
 
 // "deleted": conta apagada pelo admin; a linha fica anônima, como "Ex-membro" (docs/adr/023).
+// "pending" e "rejected" não são mais usados desde que o cadastro deixou de pedir aprovação (docs/adr/024);
+// saem do enum na migração dos grupos.
 export const userStatus = pgEnum("user_status", ["pending", "approved", "rejected", "disabled", "deleted"]);
 export const userRole = pgEnum("user_role", ["member", "admin"]);
 export const proposalField = pgEnum("proposal_field", ["time", "place", "date"]);
@@ -43,14 +45,23 @@ export const users = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     username: text("username").notNull(),
     displayName: text("display_name").notNull(),
-    passwordHash: text("password_hash").notNull(),
+    // Vazio em conta criada pelo Google, que entra sem senha (docs/adr/024).
+    passwordHash: text("password_hash"),
+    // "sub" do ID token do Google: identifica a conta Google para sempre (o email pode mudar).
+    googleSub: text("google_sub"),
+    // Só para mostrar no perfil qual conta Google está ligada.
+    googleEmail: text("google_email"),
     avatarColor: text("avatar_color").notNull(),
-    status: userStatus("status").notNull().default("pending"),
+    status: userStatus("status").notNull().default("approved"),
     role: userRole("role").notNull().default("member"),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex("users_username_key").on(t.username),
+    // Uma conta Google liga a uma conta só.
+    uniqueIndex("users_google_sub_key").on(t.googleSub),
+    // Toda conta tem pelo menos um jeito de entrar.
+    check("users_has_login", sql`${t.passwordHash} is not null or ${t.googleSub} is not null`),
     check("users_username_lowercase", sql`${t.username} = lower(${t.username})`),
     // Só pode existir um admin.
     uniqueIndex("users_single_admin").on(t.role).where(sql`${t.role} = 'admin'`),

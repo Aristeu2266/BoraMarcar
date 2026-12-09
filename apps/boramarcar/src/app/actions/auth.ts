@@ -2,38 +2,28 @@
 
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
-import { authenticate, signUp } from "@/domain/accounts";
+import { signUp } from "@/domain/accounts";
 import { runAction, str, type ActionState } from "@/lib/action";
 import { clientIp, deleteSessionCookie, getCurrentSession, setSessionCookie } from "@/lib/auth/current";
-import { adminLimiter, loginLimiter } from "@/lib/auth/rate-limit";
-import { createSession, generateSessionToken, invalidateSession } from "@/lib/auth/session";
+import { checkSignupLimit, countSignup, passwordLogin, startSession } from "@/lib/auth/login";
+import { invalidateSession } from "@/lib/auth/session";
 
-async function startSession(userId: string) {
-  const token = generateSessionToken();
-  const session = await createSession(getDb(), token, userId);
-  await setSessionCookie(token, session.expiresAt);
+/*
+ * Server actions dos formulários de login e cadastro. As regras ficam em domain/accounts e
+ * lib/auth/login, as mesmas usadas pela API (src/app/api/v1/auth).
+ */
+
+async function startCookieSession(userId: string) {
+  const { token, expiresAt } = await startSession(userId);
+  await setSessionCookie(token, expiresAt);
 }
 
 export async function loginAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const username = str(formData, "username").trim().toLowerCase();
-  const password = str(formData, "password");
-  const ip = await clientIp();
-  const limiter = username === "admin" ? adminLimiter : loginLimiter;
-  const keys = [`u:${username}`, `ip:${ip}`];
-
-  const wait = Math.max(...keys.map((k) => limiter.retryAfter(k)));
-  if (wait > 0) {
-    return { error: `Muitas tentativas. Tente de novo em ${Math.ceil(wait / 60000)} min.` };
-  }
-
-  // Conta a tentativa antes do hash (que é lento): requisições em paralelo não furam o limite.
-  keys.forEach((k) => limiter.hit(k));
   let destination = "/";
   const result = await runAction(async () => {
-    const user = await authenticate(getDb(), username, password);
-    keys.forEach((k) => limiter.reset(k));
-    await startSession(user.id);
-    destination = user.role === "admin" ? "/admin" : user.status === "approved" ? "/" : "/aguardando";
+    const user = await passwordLogin(str(formData, "username"), str(formData, "password"), await clientIp());
+    await startCookieSession(user.id);
+    if (user.role === "admin") destination = "/admin";
   });
   if (result?.error) return result;
   redirect(destination);
@@ -42,18 +32,19 @@ export async function loginAction(_prev: ActionState, formData: FormData): Promi
 export async function signUpAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const password = str(formData, "password");
   if (password !== str(formData, "confirm")) return { error: "As senhas não batem." };
-  let userId = "";
+  const ip = await clientIp();
   const result = await runAction(async () => {
+    checkSignupLimit(ip);
     const user = await signUp(getDb(), {
       username: str(formData, "username"),
       displayName: str(formData, "displayName"),
       password,
     });
-    userId = user.id;
+    countSignup(ip);
+    await startCookieSession(user.id);
   });
   if (result?.error) return result;
-  await startSession(userId);
-  redirect("/aguardando");
+  redirect("/");
 }
 
 export async function logoutAction() {

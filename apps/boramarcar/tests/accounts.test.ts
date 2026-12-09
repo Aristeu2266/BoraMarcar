@@ -22,10 +22,10 @@ async function expectCode(promise: Promise<unknown>, code: string) {
 beforeEach(resetDb);
 
 describe("cadastro e login", () => {
-  it("conta nasce pendente, com usuário em minúsculas", async () => {
+  it("conta nasce ativa (sem aprovação), com usuário em minúsculas", async () => {
     const { id } = await signUp(db, { username: "  Ana.Souza ", displayName: "Ana", password: "segredo123" });
     const [u] = await db.select().from(users).where(eq(users.id, id));
-    expect(u).toMatchObject({ username: "ana.souza", status: "pending", role: "member" });
+    expect(u).toMatchObject({ username: "ana.souza", status: "approved", role: "member" });
     expect(u.passwordHash).toMatch(/^\$argon2id\$/);
   });
 
@@ -44,8 +44,9 @@ describe("cadastro e login", () => {
     const { id } = await signUp(db, { username: "ana", displayName: "Ana", password: "segredo123" });
     await expectCode(authenticate(db, "ana", "errada123"), "invalid_credentials");
     await expectCode(authenticate(db, "ninguem", "segredo123"), "invalid_credentials");
-    expect((await authenticate(db, "ANA", "segredo123")).id).toBe(id); // pendente entra (vê a tela de espera)
-    await changeMemberStatus(db, id, "reject");
+    expect((await authenticate(db, "ANA", "segredo123")).id).toBe(id);
+    // Rejeitada: só contas antigas, de quando havia aprovação.
+    await db.update(users).set({ status: "rejected" }).where(eq(users.id, id));
     await expectCode(authenticate(db, "ana", "segredo123"), "account_rejected");
   });
 });
@@ -60,8 +61,7 @@ describe("admin", () => {
 
   it("transições de status válidas e derrubada de sessão ao desativar", async () => {
     const { id } = await signUp(db, { username: "ana", displayName: "Ana", password: "segredo123" });
-    await expectCode(changeMemberStatus(db, id, "disable"), "invalid_transition");
-    await changeMemberStatus(db, id, "approve");
+    await expectCode(changeMemberStatus(db, id, "enable"), "invalid_transition");
     const token = generateSessionToken();
     await createSession(db, token, id);
     await changeMemberStatus(db, id, "disable");
@@ -134,7 +134,6 @@ describe("desativar membro", () => {
     const date = new Date(now.getTime() + 5 * 864e5).toISOString().slice(0, 10);
     const mk = async (u: string) => {
       const { id } = await signUp(db, { username: u, displayName: u, password: "segredo123" });
-      await changeMemberStatus(db, id, "approve");
       return id;
     };
     const [ana, bia, caio, davi] = [await mk("ana"), await mk("bia"), await mk("caio"), await mk("davi")];
@@ -157,7 +156,6 @@ describe("desativar membro sozinho num rolê", () => {
     const { createEvent } = await import("@/domain/events");
     const date = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
     const { id: ana } = await signUp(db, { username: "ana", displayName: "Ana", password: "segredo123" });
-    await changeMemberStatus(db, ana, "approve");
     const event = await createEvent(db, ana, { title: "Sozinha", description: "", date, arrivalTime: "18:00", place: "Bar" });
 
     await changeMemberStatus(db, ana, "disable");
@@ -169,7 +167,6 @@ describe("desativar membro sozinho num rolê", () => {
 describe("apagar membro", () => {
   const mk = async (u: string) => {
     const { id } = await signUp(db, { username: u, displayName: u.toUpperCase(), password: "segredo123" });
-    await changeMemberStatus(db, id, "approve");
     return id;
   };
 
@@ -178,7 +175,7 @@ describe("apagar membro", () => {
     await expectCode(deleteMember(db, ana), "invalid_transition");
     const { id: pendente } = await signUp(db, { username: "zezin", displayName: "Zé", password: "segredo123" });
     await expectCode(deleteMember(db, pendente), "invalid_transition");
-    await changeMemberStatus(db, pendente, "reject");
+    await db.update(users).set({ status: "rejected" }).where(eq(users.id, pendente));
     await deleteMember(db, pendente);
     await expectCode(deleteMember(db, pendente), "invalid_transition");
     await expectCode(deleteMember(db, "nao-e-uuid"), "not_found");

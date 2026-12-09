@@ -17,7 +17,7 @@ export function MemberRow({
   const [temp, setTemp] = useState<string>();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const status = (action: "approve" | "reject" | "disable" | "enable") =>
+  const status = (action: "disable" | "enable") =>
     startTransition(async () => setError((await memberStatusAction(member.id, action))?.error));
   const remove = () => startTransition(async () => setError((await deleteMemberAction(member.id))?.error));
   const reset = () =>
@@ -37,15 +37,6 @@ export function MemberRow({
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        {member.status === "pending" && (
-          <>
-            <button disabled={pending} onClick={() => status("approve")} className="btn-primary btn-sm">Aprovar</button>
-            <button disabled={pending} onClick={() => status("reject")} className="btn-danger btn-sm">Rejeitar</button>
-          </>
-        )}
-        {member.status === "rejected" && (
-          <button disabled={pending} onClick={() => status("approve")} className="btn-secondary btn-sm">Aprovar mesmo assim</button>
-        )}
         {member.status === "approved" && (
           <>
             <button disabled={pending} onClick={reset} className="btn-secondary btn-sm">Gerar senha temporária</button>
