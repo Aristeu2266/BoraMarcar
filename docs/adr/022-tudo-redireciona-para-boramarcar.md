@@ -32,3 +32,12 @@ O `www` continua com 301 para o domínio principal mantendo o caminho; de lá, o
   raiz ganhar uma página.
 - Para desfazer, basta trocar o último `handle` de volta para um `file_server`: como é 302, ninguém fica
   preso ao redirecionamento antigo.
+
+## Depois: o "*" no redir
+A primeira versão escrevia `redir /boramarcar 302`. O Caddy trata o primeiro argumento de uma diretiva
+como filtro de caminho quando ele começa com `/`, então isso virou "se o caminho for `/boramarcar`,
+redirecione para `302`": nada casava e a raiz respondia 200 vazio. O mesmo erro existia desde a ADR-021
+no redirecionamento de `/rolezeiros`. O `caddy validate` não pega isso, porque a sintaxe é válida.
+
+A correção é deixar o filtro explícito (`redir * /boramarcar 302`), e o CI agora sobe o Caddy e confere os
+redirecionamentos com `curl` (`scripts/test-caddy.sh`), para um erro desse tipo não chegar à produção.

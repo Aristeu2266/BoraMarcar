@@ -28,7 +28,9 @@
 	@rolezeiros_antigo path /rolezeiros /rolezeiros/*
 	handle @rolezeiros_antigo {
 		uri strip_prefix /rolezeiros
-		redir /boramarcar{uri} permanent
+		# O "*" é obrigatório: sem ele o Caddy lê o primeiro argumento que começa com "/" como filtro
+		# de caminho, e não como destino (docs/adr/022).
+		redir * /boramarcar{uri} permanent
 	}
 
 	# robots.txt da raiz continua servido de caddy/site: é o único lugar onde robôs procuram.
@@ -41,7 +43,7 @@
 	# Qualquer outro caminho, inclusive a raiz, vai para o BoraMarcar (docs/adr/022). Temporário (302)
 	# para o navegador não guardar: a raiz e os outros caminhos podem ganhar uso depois.
 	handle {
-		redir /boramarcar 302
+		redir * /boramarcar 302
 	}
 
 	log {
