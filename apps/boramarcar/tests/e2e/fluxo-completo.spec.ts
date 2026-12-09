@@ -89,6 +89,9 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await modal.getByRole("button", { name: "Confirmar" }).click();
     await expect(modal.getByRole("listitem").filter({ hasText: "(você)" })).toContainText("a partir das 23h30");
     await expect(modal.getByRole("button", { name: "Mudar horário" })).toBeVisible();
+    // Sua linha fica no topo da lista, com o "Desmarcar" à direita (sem entrar em "Mudar horário").
+    await expect(modal.getByRole("listitem").first()).toContainText("(você)");
+    await expect(modal.getByRole("listitem").filter({ hasText: "(você)" }).getByRole("button", { name: "Desmarcar" })).toBeVisible();
     await modal.getByRole("button", { name: "Fechar" }).click();
 
     const date = futureDate();

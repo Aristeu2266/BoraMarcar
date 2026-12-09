@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 import { clearAvailabilityAction, setAvailabilityAction } from "@/app/actions/availability";
 import { Avatar } from "@/components/avatar";
 import { FormError } from "@/components/form-status";
 import type { DayAvailability } from "@/domain/availability";
+import { orderDayPeople } from "@/lib/day-people";
 import { formatLongDate, formatMonth, formatTime } from "@/lib/time";
 
 export interface CalendarProps {
@@ -130,7 +131,8 @@ function DayModal({
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const mine = people.find((p) => p.userId === viewerId);
+  const ordered = orderDayPeople(people, viewerId);
+  const mine = ordered.mine;
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<"all" | "from">(mine?.availableFrom ? "from" : "all");
   const [from, setFrom] = useState(mine?.availableFrom ?? "18:00");
@@ -199,17 +201,17 @@ function DayModal({
 
           {people.length > 0 ? (
             <ul className="space-y-3">
-              {people.map((p) => (
-                <li key={p.userId} className="flex items-center gap-3">
-                  <Avatar name={p.displayName} color={p.avatarColor} size="md" />
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold">
-                      {p.displayName}
-                      {p.userId === viewerId && <span className="font-normal text-muted"> (você)</span>}
-                    </p>
-                    <p className="text-sm text-muted">{p.availableFrom ? `a partir das ${formatTime(p.availableFrom)}` : "o dia todo"}</p>
-                  </div>
-                </li>
+              {ordered.mine && (
+                <PersonRow person={ordered.mine} you>
+                  {!past && (
+                    <button onClick={clear} disabled={pending} className="btn-danger btn-sm ml-auto shrink-0">
+                      Desmarcar
+                    </button>
+                  )}
+                </PersonRow>
+              )}
+              {ordered.others.map((p) => (
+                <PersonRow key={p.userId} person={p} />
               ))}
             </ul>
           ) : (
@@ -218,6 +220,7 @@ function DayModal({
         </div>
 
         <footer className="space-y-3 border-t border-border px-5 pb-5 pt-4">
+          {!editing && <FormError message={error} />}
           {past ? (
             <p className="text-center text-sm text-muted">Esse dia já passou.</p>
           ) : editing ? (
@@ -250,11 +253,6 @@ function DayModal({
                 <button onClick={save} disabled={pending} className="btn-primary flex-1">
                   {pending ? "Salvando…" : "Confirmar"}
                 </button>
-                {mine && (
-                  <button onClick={clear} disabled={pending} className="btn-danger">
-                    Desmarcar
-                  </button>
-                )}
                 <button onClick={() => setEditing(false)} disabled={pending} className="btn-ghost">
                   Voltar
                 </button>
@@ -273,6 +271,23 @@ function DayModal({
         </footer>
       </div>
     </dialog>
+  );
+}
+
+/** Linha de uma pessoa livre no modal do dia; children ficam à direita (o "Desmarcar" na sua linha). */
+function PersonRow({ person, you = false, children }: { person: DayAvailability; you?: boolean; children?: ReactNode }) {
+  return (
+    <li className="flex items-center gap-3">
+      <Avatar name={person.displayName} color={person.avatarColor} size="md" />
+      <div className="min-w-0">
+        <p className="truncate font-semibold">
+          {person.displayName}
+          {you && <span className="font-normal text-muted"> (você)</span>}
+        </p>
+        <p className="text-sm text-muted">{person.availableFrom ? `a partir das ${formatTime(person.availableFrom)}` : "o dia todo"}</p>
+      </div>
+      {children}
+    </li>
   );
 }
 
