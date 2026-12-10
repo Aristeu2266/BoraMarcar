@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { getDb } from "@/db";
 import { previewInvite } from "@/domain/invites";
 import { apiJson, handleApi } from "@/lib/api";
+import { apiPhoto } from "@/lib/api-views";
 import { getCurrentSession } from "@/lib/auth/current";
 
 /**
@@ -19,6 +20,7 @@ export function GET(request: NextRequest, { params }: { params: Promise<{ codigo
         nome: preview.group.name,
         descricao: preview.group.description,
         membros: preview.group.memberCount,
+        foto: apiPhoto(preview.group.photo),
       },
       jaSouMembro: preview.state === "member",
     });

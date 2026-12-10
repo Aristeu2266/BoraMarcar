@@ -33,7 +33,7 @@ export default async function GroupPage({ params }: Params) {
     <div className="space-y-5">
       <LiveRefresh />
       <header className="card flex items-start gap-4">
-        <GroupIcon id={group.id} name={group.name} size="lg" />
+        <GroupIcon id={group.id} name={group.name} photo={group.photo} size="lg" />
         <div className="min-w-0 flex-1 space-y-1">
           <h1 className="break-words text-2xl font-black leading-tight tracking-tight">{group.name}</h1>
           {group.description && <p className="whitespace-pre-line text-sm text-muted">{group.description}</p>}

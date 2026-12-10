@@ -7,7 +7,11 @@ const nextConfig: NextConfig = {
   basePath: "/boramarcar",
   output: "standalone",
   poweredByHeader: false,
-  serverExternalPackages: ["@node-rs/argon2"],
+  serverExternalPackages: ["@node-rs/argon2", "sharp"],
+  experimental: {
+    // Foto de grupo vai por server action e pode ter até 5 MB (docs/adr/032); o padrão é 1 MB.
+    serverActions: { bodySizeLimit: "6mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {

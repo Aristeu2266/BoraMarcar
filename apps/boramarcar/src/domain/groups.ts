@@ -13,6 +13,9 @@ import { groupDescriptionSchema, groupNameSchema, parseOrFail } from "./validati
 /** Quantos grupos ativos uma pessoa pode ter como dona. */
 export const MAX_OWNED_GROUPS = 3;
 
+/** Caminho público da foto do grupo (docs/adr/032), sem o /boramarcar: o Next põe o basePath nos links. */
+export const groupPhotoPath = (photoId: string | null) => (photoId ? `/arquivos/${photoId}.webp` : null);
+
 export type GroupPolicy = Group["createEventPolicy"];
 
 /** Trava a conta do dono: dois "Criar grupo" ao mesmo tempo não furam o limite. */
@@ -226,6 +229,8 @@ export interface GroupSummary {
   viewerCanInvite: boolean;
   /** Ligado no meu calendário (docs/adr/028). */
   visibleInCalendar: boolean;
+  /** Caminho da foto, ou null para as iniciais (docs/adr/032). */
+  photo: string | null;
 }
 
 /** Meus grupos, na ordem em que entrei. */
@@ -236,6 +241,7 @@ export async function myGroups(db: DbOrTx, userId: string): Promise<GroupSummary
       id: groups.id,
       name: groups.name,
       description: groups.description,
+      photoId: groups.photoId,
       ownerId: groups.ownerId,
       createEventPolicy: groups.createEventPolicy,
       createInvitePolicy: groups.createInvitePolicy,
@@ -258,6 +264,7 @@ export async function myGroups(db: DbOrTx, userId: string): Promise<GroupSummary
     viewerCanCreateEvent: allowedByPolicy(g.createEventPolicy, g.ownerId === userId, g.eventGranted),
     viewerCanInvite: allowedByPolicy(g.createInvitePolicy, g.ownerId === userId, g.inviteGranted),
     visibleInCalendar: g.visibleInCalendar,
+    photo: groupPhotoPath(g.photoId),
   }));
 }
 
@@ -336,6 +343,7 @@ export async function groupDetail(db: DbOrTx, groupId: string, viewerId: string)
     viewerCanCreateEvent: allowedByPolicy(group.createEventPolicy, group.ownerId === viewerId, grantsOf(viewerId).includes("create_event")),
     viewerCanInvite: allowedByPolicy(group.createInvitePolicy, group.ownerId === viewerId, grantsOf(viewerId).includes("create_invite")),
     visibleInCalendar: me?.visibleInCalendar ?? true,
+    photo: groupPhotoPath(group.photoId),
     createEventPolicy: group.createEventPolicy,
     createInvitePolicy: group.createInvitePolicy,
     members,

@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import postgres from "postgres";
+import sharp from "sharp";
 
 /*
  * Fluxo principal de ponta a ponta, como os amigos vão usar:
@@ -69,8 +70,19 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     const modal = anaPage.getByRole("dialog", { name: "Novo grupo" });
     await modal.getByLabel("Nome do grupo").fill(`Galera ${suffix}`);
     await modal.getByLabel("Descrição").fill("Grupo do teste");
+    // Foto do grupo: um PNG retangular vira um quadrado WebP de 256 px.
+    const png = await sharp({ create: { width: 640, height: 360, channels: 3, background: "#1d4ed8" } }).png().toBuffer();
+    await modal.getByLabel("Foto do grupo").setInputFiles({ name: "galera.png", mimeType: "image/png", buffer: png });
+    await expect(modal.getByAltText("Prévia da foto do grupo")).toBeVisible();
     await modal.getByRole("button", { name: "Criar grupo" }).click();
     await expect(anaPage.getByRole("heading", { name: `Galera ${suffix}` })).toBeVisible();
+    const photo = anaPage.locator('main img[src*="/boramarcar/arquivos/"]').first();
+    await expect(photo).toBeVisible();
+    const res = await anaPage.request.get((await photo.getAttribute("src"))!);
+    expect(res.headers()["content-type"]).toBe("image/webp");
+    expect(res.headers()["cache-control"]).toContain("immutable");
+    const meta = await sharp(await res.body()).metadata();
+    expect([meta.width, meta.height]).toEqual([256, 256]);
     await expect(anaPage.getByText("você é o dono")).toBeVisible();
 
     await sql.end();

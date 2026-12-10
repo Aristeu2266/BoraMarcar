@@ -50,7 +50,7 @@ export default async function GroupSettingsPage({ params }: Params) {
       key: "geral",
       title: "Geral",
       column: "left",
-      content: <GroupForm group={{ id: group.id, name: group.name, description: group.description }} />,
+      content: <GroupForm group={{ id: group.id, name: group.name, description: group.description, photo: group.photo }} />,
     });
   }
   sections.push({
@@ -106,7 +106,7 @@ export default async function GroupSettingsPage({ params }: Params) {
     <div className="space-y-5">
       <header className="flex items-center gap-3">
         <Link href={`/grupos/${group.id}`} className="btn-ghost btn-sm -ml-2" aria-label="Voltar ao grupo">‹</Link>
-        <GroupIcon id={group.id} name={group.name} size="md" />
+        <GroupIcon id={group.id} name={group.name} photo={group.photo} size="md" />
         <div className="min-w-0">
           <h1 className="truncate text-xl font-black tracking-tight">{group.name}</h1>
           <p className="text-sm text-muted">Configurações do grupo</p>

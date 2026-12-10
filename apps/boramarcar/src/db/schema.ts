@@ -111,6 +111,8 @@ export const groups = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull(),
     description: text("description").notNull().default(""),
+    // Foto do grupo (docs/adr/032): id aleatório novo a cada troca, servido em /boramarcar/arquivos/<id>.webp.
+    photoId: text("photo_id"),
     ownerId: uuid("owner_id")
       .notNull()
       .references(() => users.id),
@@ -123,6 +125,7 @@ export const groups = pgTable(
   },
   (t) => [
     index("groups_owner_id_idx").on(t.ownerId),
+    uniqueIndex("groups_photo_id_key").on(t.photoId),
     // Nome único entre os grupos ativos do mesmo dono, sem diferenciar maiúsculas.
     uniqueIndex("groups_owner_name_key")
       .on(t.ownerId, sql`lower(${t.name})`)

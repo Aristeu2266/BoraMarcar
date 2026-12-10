@@ -29,6 +29,7 @@ export interface CalendarGroup {
   id: string;
   name: string;
   visible: boolean;
+  photo: string | null;
 }
 
 const WEEKDAYS = ["D", "S", "T", "Q", "Q", "S", "S"];
@@ -346,7 +347,7 @@ function VisibleToPicker({ groups, value, onChange }: { groups: CalendarGroup[];
           const on = !all && value.includes(g.id);
           return (
             <button key={g.id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(g.id)} className={chip(on)}>
-              <GroupIcon id={g.id} name={g.name} size="xs" />
+              <GroupIcon id={g.id} name={g.name} photo={g.photo} size="xs" />
               {g.name}
             </button>
           );
@@ -387,7 +388,7 @@ function PersonRow({
           {groups && icons.length > 0 && (
             <span className="inline-flex items-center gap-1" title={icons.map((g) => g.name).join(", ")}>
               {icons.map((g) => (
-                <GroupIcon key={g.id} id={g.id} name={g.name} size="xs" />
+                <GroupIcon key={g.id} id={g.id} name={g.name} photo={g.photo} size="xs" />
               ))}
               <span className="sr-only">{icons.map((g) => g.name).join(", ")}</span>
             </span>

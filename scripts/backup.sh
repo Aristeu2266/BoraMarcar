@@ -39,7 +39,21 @@ find backups -maxdepth 1 -type f \( -name 'boramarcar-*.sql.gz' -o -name 'roleze
   rm -f "$old"
 done
 
+# Fotos de grupo (docs/adr/032): o volume inteiro num .tar.gz. São poucas e pequenas (WebP de 256 px).
+photos="backups/fotos-$stamp.tar.gz"
+if docker compose exec -T boramarcar tar -C /app/uploads -czf - . > "$photos"; then
+  echo "fotos salvas em $photos ($(du -h "$photos" | cut -f1))"
+else
+  echo "AVISO: cópia das fotos falhou; o backup do banco está feito" >&2
+  rm -f "$photos"
+  photos=""
+fi
+find backups -maxdepth 1 -type f -name 'fotos-*.tar.gz' | sort -r | tail -n +15 | while read -r old; do
+  rm -f "$old"
+done
+
 if [ -n "${BACKUP_REMOTE:-}" ]; then
   rclone copy "$file" "$BACKUP_REMOTE"
+  if [ -n "$photos" ]; then rclone copy "$photos" "$BACKUP_REMOTE"; fi
   echo "cópia enviada para $BACKUP_REMOTE"
 fi
