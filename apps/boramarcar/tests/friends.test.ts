@@ -145,7 +145,10 @@ describe("convite para grupo pelo app", () => {
     await makeGroup(ana.id, [ota.id, bruna.id, beto.id], "Trabalho");
     await sendFriendRequest(db, ana.id, ota.id, NOW);
     await sendFriendRequest(db, ota.id, ana.id, NOW);
-    await db.update(users).set({ username: "zeca_bruno" }).where(eq(users.id, zeca.id));
+    // Usuários fixos: os de makeUser têm letras aleatórias, que poderiam casar com a busca.
+    for (const [user, username] of [[ota, "ota"], [bruna, "bruna"], [beto, "beto"], [zeca, "zeca_bruno"]] as const) {
+      await db.update(users).set({ username }).where(eq(users.id, user.id));
+    }
 
     // "z": ninguém que eu conheço tem z, e com uma letra só não procuro desconhecidos.
     expect(names(await inviteCandidates(db, ana.id, group.id, "z", NOW))).toEqual([]);
