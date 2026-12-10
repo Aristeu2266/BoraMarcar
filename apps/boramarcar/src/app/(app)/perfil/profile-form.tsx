@@ -24,7 +24,7 @@ export function ProfileForm({ displayName, avatarColor }: { displayName: string;
       <fieldset>
         <legend className="label">Cor do avatar</legend>
         <input type="hidden" name="avatarColor" value={color} />
-        <div className="grid grid-cols-6 gap-2">
+        <div className="grid max-w-sm grid-cols-6 gap-2">
           {AVATAR_COLORS.map((c) => (
             <button
               key={c}
