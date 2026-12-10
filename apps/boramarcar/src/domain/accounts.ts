@@ -7,6 +7,7 @@ import { generateTemporaryPassword, hashPassword, verifyPassword } from "@/lib/a
 import { invalidateUserSessions } from "@/lib/auth/session";
 import { hasStarted, localNow } from "@/lib/time";
 import { leaveEvent } from "./events";
+import { handOverOwnedGroups } from "./memberships";
 import { fail } from "./errors";
 import { isUuid } from "./shared";
 import { displayNameSchema, parseOrFail, passwordSchema, usernameSchema } from "./validation";
@@ -147,6 +148,7 @@ export async function getAccount(db: DbOrTx, userId: string) {
       googleSub: users.googleSub,
       passwordHash: users.passwordHash,
       allowNonFriendInvites: users.allowNonFriendInvites,
+      allowGroupTransfers: users.allowGroupTransfers,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -161,13 +163,17 @@ export async function getAccount(db: DbOrTx, userId: string) {
     googleEmail: user.googleEmail,
     hasPassword: user.passwordHash !== null,
     allowNonFriendInvites: user.allowNonFriendInvites,
+    allowGroupTransfers: user.allowGroupTransfers,
   };
 }
 
-/** Opções de privacidade do perfil (docs/adr/030). */
-export async function updatePrivacy(db: DbOrTx, userId: string, input: { allowNonFriendInvites?: boolean }) {
-  if (input.allowNonFriendInvites === undefined) return;
-  await db.update(users).set({ allowNonFriendInvites: input.allowNonFriendInvites }).where(eq(users.id, userId));
+/** Opções de privacidade do perfil (docs/adr/030 e 031). Campos ausentes ficam como estão. */
+export async function updatePrivacy(db: DbOrTx, userId: string, input: { allowNonFriendInvites?: boolean; allowGroupTransfers?: boolean }) {
+  const set: { allowNonFriendInvites?: boolean; allowGroupTransfers?: boolean } = {};
+  if (input.allowNonFriendInvites !== undefined) set.allowNonFriendInvites = input.allowNonFriendInvites;
+  if (input.allowGroupTransfers !== undefined) set.allowGroupTransfers = input.allowGroupTransfers;
+  if (Object.keys(set).length === 0) return;
+  await db.update(users).set(set).where(eq(users.id, userId));
 }
 
 export async function ensureAdmin(db: DbOrTx, password: string) {
@@ -281,7 +287,7 @@ export async function deleteMember(db: Db, userId: string) {
     await tx.delete(sessions).where(eq(sessions.userId, userId));
     await tx.delete(availabilities).where(eq(availabilities.userId, userId));
     await tx.delete(notifications).where(eq(notifications.userId, userId));
-    // Sai dos grupos em que não é dono. Grupo de dono apagado fica até a sucessão do dono existir (docs/adr/026).
+    // Sai dos grupos em que não é dono. Os grupos de que é dono passam adiante logo abaixo (docs/adr/031).
     await tx
       .delete(groupMembers)
       .where(
@@ -291,6 +297,7 @@ export async function deleteMember(db: Db, userId: string) {
         ),
       );
   });
+  await handOverOwnedGroups(db, userId);
 }
 
 /** Gera senha temporária, derruba as sessões da pessoa e devolve a senha para o admin repassar. */

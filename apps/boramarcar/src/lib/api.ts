@@ -56,7 +56,9 @@ const STATUS_BY_CODE: Record<string, number> = {
   invite_expired: 410,
   invite_used_up: 410,
   group_banned: 403,
-  owner_cannot_leave: 409,
+  successor_required: 409,
+  confirm_delete_group: 409,
+  successor_not_allowed: 422,
   cannot_remove_owner: 409,
   user_not_found: 404,
   already_friends: 409,
@@ -153,6 +155,7 @@ export function apiUser(account: {
   googleEmail: string | null;
   hasPassword: boolean;
   allowNonFriendInvites: boolean;
+  allowGroupTransfers: boolean;
 }) {
   return {
     id: account.id,
@@ -162,5 +165,6 @@ export function apiUser(account: {
     google: account.hasGoogle ? { email: account.googleEmail } : null,
     temSenha: account.hasPassword,
     permitirConviteDeNaoAmigos: account.allowNonFriendInvites,
+    permitirReceberGrupos: account.allowGroupTransfers,
   };
 }

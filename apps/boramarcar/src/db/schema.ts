@@ -43,6 +43,9 @@ export const notificationType = pgEnum("notification_type", [
   "friend_request",
   "friend_accepted",
   "removed_from_group",
+  // Saída do dono (docs/adr/031)
+  "group_inherited",
+  "group_deleted",
 ]);
 export const requestStatus = pgEnum("request_status", ["pending", "accepted", "declined", "cancelled"]);
 
@@ -72,6 +75,8 @@ export const users = pgTable(
     role: userRole("role").notNull().default("member"),
     // "Permitir que não amigos te convidem para um grupo" (docs/adr/030).
     allowNonFriendInvites: boolean("allow_non_friend_invites").notNull().default(true),
+    // "Permitir que outros grupos sejam transferidos para mim" (docs/adr/031).
+    allowGroupTransfers: boolean("allow_group_transfers").notNull().default(true),
     createdAt: createdAt(),
   },
   (t) => [

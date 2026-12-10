@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { groupDetail } from "@/domain/groups";
 import { listInviteLinks } from "@/domain/invites";
-import { listBans } from "@/domain/memberships";
+import { listBans, successorCandidates } from "@/domain/memberships";
 import { GroupForm } from "@/components/group-form";
 import { GroupIcon } from "@/components/group-icon";
 import { requireMember } from "@/lib/auth/current";
 import { InvitesTable } from "./invites-table";
-import { LeaveGroupButton, MembersManager } from "./members-manager";
+import { LeaveGroupButton, MembersManager, OwnerLeaveButton } from "./members-manager";
 import { POLICY_LABEL, PermissionsForm } from "./permissions-form";
 import { SettingsTabs, type SettingsSection } from "./settings-tabs";
 
@@ -19,7 +19,8 @@ export const metadata: Metadata = { title: "Configurações do grupo" };
 
 /**
  * Configurações do grupo (docs/adr/029). O dono vê tudo: Geral, Permissões, Convites (todos) e Membros
- * (remover, bloquear e desbloquear). Os outros membros veem as permissões, os próprios convites e "Sair".
+ * (remover, bloquear e desbloquear) e "Sair do grupo" com sucessor (docs/adr/031). Os outros membros veem as
+ * permissões, os próprios convites e "Sair".
  */
 export default async function GroupSettingsPage({ params }: Params) {
   const user = await requireMember();
@@ -28,7 +29,11 @@ export default async function GroupSettingsPage({ params }: Params) {
   const group = await groupDetail(db, id, user.id);
   if (!group) notFound();
   const owner = group.viewerIsOwner;
-  const [invites, bans] = await Promise.all([listInviteLinks(db, user.id, group.id), owner ? listBans(db, user.id, group.id) : []]);
+  const [invites, bans, successors] = await Promise.all([
+    listInviteLinks(db, user.id, group.id),
+    owner ? listBans(db, user.id, group.id) : [],
+    owner ? successorCandidates(db, user.id, group.id) : [],
+  ]);
 
   const inviteRows = invites.map((i) => ({
     id: i.id,
@@ -83,12 +88,15 @@ export default async function GroupSettingsPage({ params }: Params) {
     title: "Membros",
     column: "right",
     content: owner ? (
-      <MembersManager
-        groupId={group.id}
-        ownerId={group.ownerId}
-        members={group.members}
-        bans={bans.map((b) => ({ id: b.id, username: b.username, displayName: b.displayName, avatarColor: b.avatarColor }))}
-      />
+      <div className="space-y-5">
+        <MembersManager
+          groupId={group.id}
+          ownerId={group.ownerId}
+          members={group.members}
+          bans={bans.map((b) => ({ id: b.id, username: b.username, displayName: b.displayName, avatarColor: b.avatarColor }))}
+        />
+        <OwnerLeaveButton groupId={group.id} groupName={group.name} successors={successors} />
+      </div>
     ) : (
       <LeaveGroupButton groupId={group.id} groupName={group.name} />
     ),

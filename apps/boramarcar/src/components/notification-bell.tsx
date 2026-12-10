@@ -27,6 +27,8 @@ const ICON: Record<string, string> = {
   creator_transferred: "👑",
   event_created: "🎉",
   removed_from_group: "🚪",
+  group_inherited: "👑",
+  group_deleted: "🗑️",
 };
 
 /**

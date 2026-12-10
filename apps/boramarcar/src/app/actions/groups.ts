@@ -57,9 +57,15 @@ export async function updatePermissionsAction(groupId: string, _prev: ActionStat
   return result;
 }
 
-export async function leaveGroupAction(groupId: string): Promise<ActionState> {
+/** Sair do grupo. O dono passa o grupo para `successorId` ou, sem ninguém para herdar, confirma o apagamento. */
+export async function leaveGroupAction(groupId: string, options: { successorId?: string; confirmDelete?: boolean } = {}): Promise<ActionState> {
   const user = await requireMember();
-  const result = await runAction(() => leaveGroup(getDb(), user.id, String(groupId)));
+  const result = await runAction(async () => {
+    await leaveGroup(getDb(), user.id, String(groupId), {
+      successorId: options.successorId ? String(options.successorId) : undefined,
+      confirmDelete: options.confirmDelete === true,
+    });
+  });
   if (result?.error) return result;
   revalidatePath("/", "layout");
   redirect("/");

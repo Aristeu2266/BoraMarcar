@@ -57,6 +57,13 @@
       "when": 1796868486252,
       "tag": "0007_amizades_e_sino",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796869738719,
+      "tag": "0008_sucessao_do_dono",
+      "breakpoints": true
     }
   ]
 }

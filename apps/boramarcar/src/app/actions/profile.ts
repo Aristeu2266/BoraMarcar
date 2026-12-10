@@ -33,10 +33,13 @@ export async function changePasswordAction(_prev: ActionState, formData: FormDat
   });
 }
 
-/** "Permitir que não amigos te convidem para um grupo" (salva ao clicar). */
-export async function updatePrivacyAction(allowNonFriendInvites: boolean): Promise<ActionState> {
+export type PrivacyField = "allowNonFriendInvites" | "allowGroupTransfers";
+
+/** Chaves de privacidade do perfil (salvam ao clicar, docs/adr/030 e 031). */
+export async function updatePrivacyAction(field: PrivacyField, value: boolean): Promise<ActionState> {
   const user = await requireMember();
-  const result = await runAction(() => updatePrivacy(getDb(), user.id, { allowNonFriendInvites: allowNonFriendInvites === true }));
+  const key = field === "allowGroupTransfers" ? "allowGroupTransfers" : "allowNonFriendInvites";
+  const result = await runAction(() => updatePrivacy(getDb(), user.id, { [key]: value === true }));
   revalidatePath("/perfil");
   return result;
 }
