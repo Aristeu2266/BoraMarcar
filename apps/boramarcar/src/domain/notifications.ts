@@ -76,6 +76,7 @@ export async function listNotifications(db: DbOrTx, userId: string, now = new Da
       actorId: actor.id,
       actorName: actor.displayName,
       actorColor: actor.avatarColor,
+      actorRole: actor.role,
       groupId: groups.id,
       groupName: groups.name,
       groupInviteId: groupInvites.id,
@@ -162,7 +163,10 @@ export async function listNotifications(db: DbOrTx, userId: string, now = new Da
         if (r.groupId) href = `/grupos/${r.groupId}`;
         break;
       case "group_deleted":
-        text = `O grupo ${group} foi apagado: o dono saiu e ninguém podia herdar.`;
+        text =
+          r.actorRole === "admin"
+            ? `O grupo ${group} foi apagado pela moderação do BoraMarcar.`
+            : `O grupo ${group} foi apagado: o dono saiu e ninguém podia herdar.`;
         href = null;
         break;
     }
@@ -173,7 +177,7 @@ export async function listNotifications(db: DbOrTx, userId: string, now = new Da
       href,
       createdAt: r.createdAt.toISOString(),
       seen: r.seenAt !== null,
-      actor: r.actorId ? { id: r.actorId, displayName: r.actorName!, avatarColor: r.actorColor! } : null,
+      actor: r.actorId && r.actorRole !== "admin" ? { id: r.actorId, displayName: r.actorName!, avatarColor: r.actorColor! } : null,
       group: r.groupId ? { id: r.groupId, name: r.groupName! } : null,
       action,
     };

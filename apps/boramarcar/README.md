@@ -31,7 +31,7 @@ src/
   app/            rotas (telas, Server Actions em app/actions, API v1 em app/api/v1, chat, avisos e tempo real em app/api)
     (auth)/       entrar e cadastro (com Google e primeiro acesso)
     (app)/        área do membro: início (grupos e calendário), grupos, rolês, perfil
-    admin/        tela do admin
+    admin/        painel de moderação do admin (contas e grupos)
   domain/         regras de negócio puras + acesso a dados (sem Next)
   db/             schema Drizzle e conexão
   lib/            auth (sessão, senha, limite de tentativas), datas, avatar
