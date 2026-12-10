@@ -1,25 +1,70 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "@/db";
-import { events, notifications, proposals, users } from "@/db/schema";
+import { events, friendRequests, groupInvites, groupMembers, groups, notifications, proposals, users } from "@/db/schema";
 import { formatLongDate, formatTime } from "@/lib/time";
+import { publish } from "./live";
 
-/* Avisos dentro do site (RF17): aparecem num pop-up até a pessoa dar ciente. */
+/*
+ * Sino de notificações (docs/adr/030), no lugar do pop-up de avisos (RF17). O número mostra as não lidas.
+ * Abrir a lista marca como lidas, menos convites e pedidos de amizade ainda sem resposta. Notificações
+ * com mais de 30 dias são apagadas quando a lista é aberta.
+ */
 
-export interface Notice {
+export const NOTIFICATION_RETENTION_DAYS = 30;
+
+export type BellAction = {
+  kind: "group_invite" | "friend_request";
+  id: string;
+  state: "pending" | "accepted" | "declined" | "expired";
+};
+
+export interface BellItem {
   id: number;
-  eventId: string | null;
+  type: (typeof notifications.$inferSelect)["type"];
   text: string;
+  /** Para onde a notificação leva (no site, sem o /boramarcar). */
+  href: string | null;
   createdAt: string;
+  seen: boolean;
+  actor: { id: string; displayName: string; avatarColor: string } | null;
+  group: { id: string; name: string } | null;
+  action: BellAction | null;
 }
 
-export async function unseenNotices(db: DbOrTx, userId: string): Promise<Notice[]> {
+/** Convite ou pedido ainda esperando resposta: fica "não lido" até a pessoa responder. */
+function pendingActionSql(now: Date) {
+  return sql<boolean>`(
+    (${notifications.groupInviteId} is not null and exists (select 1 from ${groupInvites} gi
+      where gi.id = ${notifications.groupInviteId} and gi.status = 'pending' and gi.expires_at > ${now.toISOString()}::timestamptz))
+    or (${notifications.friendRequestId} is not null and exists (select 1 from ${friendRequests} fr
+      where fr.id = ${notifications.friendRequestId} and fr.status = 'pending'))
+  )`;
+}
+
+/** Notificações de rolê só valem enquanto o rolê existe e eu estou no grupo dele. */
+function visibleSql(userId: string) {
+  return or(
+    isNull(notifications.eventId),
+    and(
+      isNull(events.deletedAt),
+      sql`exists (select 1 from ${groupMembers} gm where gm.group_id = ${events.groupId} and gm.user_id = ${userId})`,
+    ),
+  );
+}
+
+export async function listNotifications(db: DbOrTx, userId: string, now = new Date(), limit = 50): Promise<BellItem[]> {
+  const cutoff = new Date(now.getTime() - NOTIFICATION_RETENTION_DAYS * 86_400_000);
+  await db.delete(notifications).where(and(eq(notifications.userId, userId), lt(notifications.createdAt, cutoff)));
+
   const proposer = alias(users, "proposer");
+  const actor = alias(users, "actor");
   const rows = await db
     .select({
       id: notifications.id,
       type: notifications.type,
       createdAt: notifications.createdAt,
+      seenAt: notifications.seenAt,
       eventId: notifications.eventId,
       eventTitle: events.title,
       field: proposals.field,
@@ -27,24 +72,43 @@ export async function unseenNotices(db: DbOrTx, userId: string): Promise<Notice[
       newTime: proposals.newTime,
       newPlace: proposals.newPlace,
       proposerName: proposer.displayName,
+      actorId: actor.id,
+      actorName: actor.displayName,
+      actorColor: actor.avatarColor,
+      groupId: groups.id,
+      groupName: groups.name,
+      groupInviteId: groupInvites.id,
+      inviteStatus: groupInvites.status,
+      inviteExpiresAt: groupInvites.expiresAt,
+      friendRequestId: friendRequests.id,
+      requestStatus: friendRequests.status,
     })
     .from(notifications)
     .leftJoin(events, eq(events.id, notifications.eventId))
     .leftJoin(proposals, eq(proposals.id, notifications.proposalId))
     .leftJoin(proposer, eq(proposer.id, proposals.proposedBy))
-    .where(and(eq(notifications.userId, userId), isNull(notifications.seenAt), isNull(events.deletedAt)))
+    .leftJoin(actor, eq(actor.id, notifications.actorId))
+    .leftJoin(groups, eq(groups.id, sql`coalesce(${notifications.groupId}, ${events.groupId})`))
+    .leftJoin(groupInvites, eq(groupInvites.id, notifications.groupInviteId))
+    .leftJoin(friendRequests, eq(friendRequests.id, notifications.friendRequestId))
+    .where(and(eq(notifications.userId, userId), visibleSql(userId)))
     .orderBy(desc(notifications.id))
-    .limit(30);
+    .limit(limit);
 
   return rows.map((r) => {
+    const who = r.actorName ?? "Alguém";
     const role = `"${r.eventTitle ?? "rolê"}"`;
+    const group = r.groupName ?? "um grupo";
     const change =
       r.field === "time"
         ? `o horário para ${formatTime(r.newTime ?? "00:00")}`
         : r.field === "date"
           ? `a data para ${formatLongDate(r.newDate ?? "2000-01-01").toLowerCase()}${r.newTime ? ` às ${formatTime(r.newTime)}` : ""}`
           : `o local para ${r.newPlace ?? ""}`;
-    let text: string;
+    const eventHref = r.eventId ? `/roles/${r.eventId}` : null;
+    let text = "";
+    let href: string | null = eventHref;
+    let action: BellAction | null = null;
     switch (r.type) {
       case "proposal_opened":
         text = `${r.proposerName ?? "Alguém"} propôs mudar ${change} em ${role}. Vote!`;
@@ -61,15 +125,67 @@ export async function unseenNotices(db: DbOrTx, userId: string): Promise<Notice[
       case "creator_transferred":
         text = `Agora você é quem manda em ${role}: o posto de criador passou para você. 👑`;
         break;
+      case "event_created":
+        text = `${who} marcou ${role} em ${group}.`;
+        break;
+      case "group_invite": {
+        // "cancelled" só acontece com convite vencido (ou trocado por um novo), então aparece como expirado.
+        const expired = r.inviteStatus === "cancelled" || (r.inviteStatus === "pending" && r.inviteExpiresAt !== null && r.inviteExpiresAt <= now);
+        text = `${who} te convidou para o grupo ${group}.`;
+        href = null;
+        if (r.groupInviteId) {
+          const state = expired ? "expired" : r.inviteStatus === "pending" ? "pending" : r.inviteStatus === "accepted" ? "accepted" : "declined";
+          action = { kind: "group_invite", id: r.groupInviteId, state };
+          if (state === "accepted" && r.groupId) href = `/grupos/${r.groupId}`;
+        }
+        break;
+      }
+      case "friend_request":
+        text = `${who} quer ser seu amigo.`;
+        href = "/amigos";
+        if (r.friendRequestId) {
+          const state = r.requestStatus === "pending" ? "pending" : r.requestStatus === "accepted" ? "accepted" : "declined";
+          action = { kind: "friend_request", id: r.friendRequestId, state };
+        }
+        break;
+      case "friend_accepted":
+        text = `${who} aceitou seu pedido de amizade.`;
+        href = "/amigos";
+        break;
+      case "removed_from_group":
+        text = `Você foi removido do grupo ${group}.`;
+        href = null;
+        break;
     }
-    return { id: r.id, eventId: r.eventId, text, createdAt: r.createdAt.toISOString() };
+    return {
+      id: r.id,
+      type: r.type,
+      text,
+      href,
+      createdAt: r.createdAt.toISOString(),
+      seen: r.seenAt !== null,
+      actor: r.actorId ? { id: r.actorId, displayName: r.actorName!, avatarColor: r.actorColor! } : null,
+      group: r.groupId ? { id: r.groupId, name: r.groupName! } : null,
+      action,
+    };
   });
 }
 
-export async function markNoticesSeen(db: DbOrTx, userId: string, ids: number[], now = new Date()) {
-  if (ids.length === 0) return;
+/** O número do sino. */
+export async function unseenCount(db: DbOrTx, userId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(notifications)
+    .leftJoin(events, eq(events.id, notifications.eventId))
+    .where(and(eq(notifications.userId, userId), isNull(notifications.seenAt), visibleSql(userId)));
+  return row?.n ?? 0;
+}
+
+/** Abrir a lista: tudo vira lido, menos convites e pedidos ainda sem resposta. */
+export async function markAllSeen(db: DbOrTx, userId: string, now = new Date()) {
   await db
     .update(notifications)
     .set({ seenAt: now })
-    .where(and(eq(notifications.userId, userId), inArray(notifications.id, ids), isNull(notifications.seenAt)));
+    .where(and(eq(notifications.userId, userId), isNull(notifications.seenAt), sql`not ${pendingActionSql(now)}`));
+  await publish(db, { t: "notice", users: [userId] });
 }

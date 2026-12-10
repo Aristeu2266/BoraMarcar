@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getDb } from "@/db";
-import { getAccount, updateProfile } from "@/domain/accounts";
+import { getAccount, updatePrivacy, updateProfile } from "@/domain/accounts";
 import { apiJson, apiUser, handleApi, readJson, requireApiMember } from "@/lib/api";
 
 /** GET /api/v1/eu: a própria conta. */
@@ -11,7 +11,7 @@ export function GET(request: NextRequest) {
   });
 }
 
-/** PATCH /api/v1/eu: muda nome e cor do avatar (o que não vier fica como está). */
+/** PATCH /api/v1/eu: muda nome, cor do avatar e privacidade (o que não vier fica como está). */
 export function PATCH(request: NextRequest) {
   return handleApi(request, async () => {
     const { user } = await requireApiMember();
@@ -22,6 +22,9 @@ export function PATCH(request: NextRequest) {
       displayName: typeof body.nome === "string" ? body.nome : current.displayName,
       avatarColor: typeof body.corAvatar === "string" ? body.corAvatar : current.avatarColor,
     });
+    if (typeof body.permitirConviteDeNaoAmigos === "boolean") {
+      await updatePrivacy(db, user.id, { allowNonFriendInvites: body.permitirConviteDeNaoAmigos });
+    }
     return apiJson({ usuario: apiUser(await getAccount(db, user.id)) });
   });
 }

@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db";
-import { attendances, events } from "@/db/schema";
+import { attendances, events, groupMembers } from "@/db/schema";
 import { hasStarted, toHHMM } from "@/lib/time";
 import { fail } from "./errors";
 import { assertCanCreateEvent } from "./groups";
@@ -47,6 +47,14 @@ export async function createEvent(db: Db, userId: string, input: NewEventInput, 
       .returning();
     // O criador entra com presença marcada.
     await tx.insert(attendances).values({ eventId: event.id, userId, joinedAt: now });
+    // "Rolê novo" no sino dos outros membros do grupo (docs/adr/030).
+    const members = await tx.select({ id: groupMembers.userId }).from(groupMembers).where(eq(groupMembers.groupId, input.groupId));
+    await notify(
+      tx,
+      members.map((m) => m.id).filter((id) => id !== userId),
+      "event_created",
+      { eventId: event.id, groupId: input.groupId, actorId: userId, at: now },
+    );
     await publish(tx, { t: "event", id: event.id });
     return event;
   });

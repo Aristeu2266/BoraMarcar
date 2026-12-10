@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { getDb } from "@/db";
-import { unseenNotices } from "@/domain/notifications";
+import { unseenCount } from "@/domain/notifications";
 import { Avatar } from "@/components/avatar";
 import { LiveUpdates } from "@/components/live-updates";
-import { NoticesPopup } from "@/components/notices-popup";
+import { NotificationBell } from "@/components/notification-bell";
 import { requireMember } from "@/lib/auth/current";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireMember();
-  const notices = await unseenNotices(getDb(), user.id);
+  const unseen = await unseenCount(getDb(), user.id);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col lg:max-w-6xl">
@@ -18,8 +18,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             Bora<span className="text-accent">Marcar</span>
           </Link>
           <nav className="flex items-center gap-1">
-            <Link href="/roles/passados" className="btn-ghost btn-sm">Passados</Link>
+            {/* No celular, ícones para caber o sino. */}
+            <Link href="/roles/passados" className="btn-ghost btn-sm" aria-label="Passados">
+              <span className="text-lg leading-none sm:hidden" aria-hidden>🕘</span>
+              <span className="hidden sm:inline">Passados</span>
+            </Link>
+            <Link href="/amigos" className="btn-ghost btn-sm" aria-label="Amigos">
+              <span className="text-lg leading-none sm:hidden" aria-hidden>👥</span>
+              <span className="hidden sm:inline">Amigos</span>
+            </Link>
             <Link href="/roles/novo" className="btn-primary btn-sm">+ Rolê</Link>
+            <NotificationBell initialCount={unseen} />
             <Link href="/perfil" className="ml-1 rounded-full" aria-label="Meu perfil">
               <Avatar name={user.displayName} color={user.avatarColor} size="sm" />
             </Link>
@@ -27,7 +36,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </header>
       <main className="flex-1 px-4 py-5">{children}</main>
-      <NoticesPopup initial={notices} />
       <LiveUpdates />
     </div>
   );

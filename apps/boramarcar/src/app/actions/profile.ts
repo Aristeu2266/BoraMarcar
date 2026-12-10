@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db";
-import { changePassword, updateProfile } from "@/domain/accounts";
+import { changePassword, updatePrivacy, updateProfile } from "@/domain/accounts";
 import { runAction, str, type ActionState } from "@/lib/action";
 import { getCurrentSession, requireAdmin, requireMember } from "@/lib/auth/current";
 
@@ -31,4 +31,12 @@ export async function changePasswordAction(_prev: ActionState, formData: FormDat
     await changePassword(getDb(), current.user.id, { current: str(formData, "current"), next }, current.session.id);
     return { ok: true, message: "Senha trocada. As outras sessões foram encerradas." };
   });
+}
+
+/** "Permitir que não amigos te convidem para um grupo" (salva ao clicar). */
+export async function updatePrivacyAction(allowNonFriendInvites: boolean): Promise<ActionState> {
+  const user = await requireMember();
+  const result = await runAction(() => updatePrivacy(getDb(), user.id, { allowNonFriendInvites: allowNonFriendInvites === true }));
+  revalidatePath("/perfil");
+  return result;
 }

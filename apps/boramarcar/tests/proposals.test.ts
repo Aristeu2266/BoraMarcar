@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { notifications, proposalVotes } from "@/db/schema";
 import { DomainError } from "@/domain/errors";
 import { changeEventDirectly, joinEvent, leaveEvent } from "@/domain/events";
-import { unseenNotices } from "@/domain/notifications";
+import { listNotifications } from "@/domain/notifications";
 import {
   createProposal,
   decideProposal,
@@ -389,7 +389,7 @@ describe("propostas de data", () => {
   it("aviso descreve a data proposta", async () => {
     const { event, people } = await eventWith(2);
     await createProposal(db, people[1].id, event.id, { field: "date", date: "2026-12-12", time: "20:00" }, NOW);
-    const notices = await unseenNotices(db, people[0].id);
+    const notices = await listNotifications(db, people[0].id, NOW);
     expect(notices[0].text).toBe('P1 propôs mudar a data para sábado, 12 de dezembro às 20h em "Bar". Vote!');
   });
 });

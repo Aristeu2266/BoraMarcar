@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/db";
-import { groupInviteLinks, groupMembers, groups, users } from "@/db/schema";
+import { groupInviteLinks, groupInvites, groupMembers, groups, users } from "@/db/schema";
 import { fail } from "./errors";
 import { assertMember, hasGroupPermission, isMember } from "./groups";
 import { isBanned } from "./memberships";
@@ -107,7 +107,7 @@ function toLink(r: {
   };
 }
 
-async function assertCanInvite(db: DbOrTx, userId: string, groupId: string) {
+export async function assertCanInvite(db: DbOrTx, userId: string, groupId: string) {
   if (!isUuid(groupId)) fail("group_not_found", "Grupo não encontrado.");
   await assertMember(db, groupId, userId);
   const [group] = await db.select().from(groups).where(eq(groups.id, groupId)).limit(1);
@@ -285,6 +285,10 @@ export async function joinByInvite(db: Db, userId: string, code: string, now = n
     assertUsable(link, now);
     if (await isBanned(tx, link.groupId, userId)) fail("group_banned", BANNED);
     await tx.insert(groupMembers).values({ groupId: link.groupId, userId, joinedAt: now });
+    // Convites abertos pelo app para esse grupo não fazem mais sentido.
+    await tx
+      .delete(groupInvites)
+      .where(and(eq(groupInvites.groupId, link.groupId), eq(groupInvites.toUserId, userId), eq(groupInvites.status, "pending")));
     await tx.update(groupInviteLinks).set({ uses: sql`${groupInviteLinks.uses} + 1` }).where(eq(groupInviteLinks.id, link.id));
     return { groupId: link.groupId, alreadyMember: false };
   });

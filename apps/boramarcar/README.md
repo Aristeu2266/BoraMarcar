@@ -69,7 +69,7 @@ npm run dev                    # http://localhost:3000/boramarcar
 
 ## Modelo de dados
 
-Quinze tabelas: `users`, `sessions`, `groups`, `group_members`, `group_permission_grants`, `group_bans`,
-`group_invite_links`, `availabilities`, `availability_groups`,
+Dezoito tabelas: `users`, `sessions`, `friendships`, `friend_requests`, `groups`, `group_members`,
+`group_permission_grants`, `group_bans`, `group_invite_links`, `group_invites`, `availabilities`, `availability_groups`,
 `events` (os rolês), `attendances`, `proposals`, `proposal_votes`, `comments` (o chat) e `notifications`. No código o rolê se chama `event`, porque
 `role` confunde com o papel do usuário. Detalhes em [`src/db/schema.ts`](src/db/schema.ts).
