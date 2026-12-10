@@ -46,7 +46,8 @@ Resumo das regras implementadas em `apps/boramarcar/src/domain/`, todas validada
 - **Grupos ligados (ADR-028):** cada grupo da barra lateral tem uma caixa que liga e desliga o grupo no seu
   calendário, como as agendas do Google Calendar. Grupo novo entra ligado, e a escolha vale em qualquer
   aparelho. Livres, contagens, cores e 🎉 consideram só os grupos ligados; quem está em dois deles conta uma
-  vez. A sua própria marcação aparece sempre. A lista de próximos rolês não muda.
+  vez. A sua própria marcação aparece sempre; se ela vale só para grupos desligados, o dia fica com borda
+  tracejada verde, a bolinha vira um anel e você não entra na contagem nem na cor do dia. A lista de próximos rolês não muda.
 - **Visível para:** ao marcar o dia, você escolhe "Todos" (inclusive grupos em que entrar depois) ou alguns
   grupos. Num dia novo a escolha começa com os grupos ligados no calendário (todos ligados = "Todos"); ao
   mudar o horário, começa com o que você já tinha salvo. Sair de um grupo tira o grupo das suas marcações.
