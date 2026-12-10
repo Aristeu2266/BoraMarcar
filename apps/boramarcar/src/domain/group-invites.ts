@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, ilike, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, gt, ilike, inArray, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/db";
 import { groupBans, groupInvites, groupMembers, groups, notifications, users } from "@/db/schema";
 import { fail } from "./errors";
@@ -50,6 +50,11 @@ export async function inviteCandidates(db: DbOrTx, viewerId: string, groupId: st
     where gm.user_id = ${userId} and gm.group_id in (${myGroups}) order by lower(g.name) limit 1)`;
   const isFriend = sql<boolean>`${userId} in (${friends})`;
   const term = query.trim().toLowerCase().replace(/^@/, "");
+  const escaped = term.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const known = or(isFriend, sql`${sharedGroup} is not null`)!;
+  // Busca como a do Discord: quem começa com o texto vem primeiro (a%), depois quem só contém (%a%).
+  const startsWith = or(ilike(users.displayName, `${escaped}%`), ilike(users.username, `${escaped}%`))!;
+  const contains = or(ilike(users.displayName, `%${escaped}%`), ilike(users.username, `%${escaped}%`))!;
 
   const rows = await db
     .select({ ...personColumns, friend: isFriend, sharedGroup })
@@ -62,12 +67,16 @@ export async function inviteCandidates(db: DbOrTx, viewerId: string, groupId: st
         notInArray(users.id, members),
         notInArray(users.id, banned),
         or(isFriend, eq(users.allowNonFriendInvites, true)),
-        term.length >= 2
-          ? ilike(users.username, `${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
-          : or(isFriend, sql`${sharedGroup} is not null`),
+        // Sem busca: amigos e quem divide grupo comigo. Com busca, já da primeira letra: esses mesmos, por
+        // nome ou usuário; e, a partir de 2 letras, também quem eu não conheço, só pelo começo do usuário.
+        !term
+          ? known
+          : term.length >= 2
+            ? or(and(known, contains), ilike(users.username, `${escaped}%`))
+            : and(known, contains),
       ),
     )
-    .orderBy(sql`${isFriend} desc`, asc(users.displayName))
+    .orderBy(...(term ? [sql`(${startsWith}) desc`] : []), sql`${isFriend} desc`, sql`lower(${users.displayName})`)
     .limit(30);
 
   const ids = rows.map((r) => r.id);

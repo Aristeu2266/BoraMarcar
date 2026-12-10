@@ -135,6 +135,31 @@ describe("convite para grupo pelo app", () => {
     expect(names(await inviteCandidates(db, ana.id, group.id, "", NOW))).toEqual(["Bia", "Davi"]);
   });
 
+  it("a busca filtra já na primeira letra: quem começa com o texto vem antes de quem só contém", async () => {
+    const ana = await makeUser("Ana", "approved", only);
+    const ota = await makeUser("ota", "approved", only);
+    const bruna = await makeUser("Bruna", "approved", only);
+    const beto = await makeUser("Beto", "approved", only);
+    const zeca = await makeUser("Zeca", "approved", only);
+    const group = await makeGroup(ana.id, [], "Praia");
+    await makeGroup(ana.id, [ota.id, bruna.id, beto.id], "Trabalho");
+    await sendFriendRequest(db, ana.id, ota.id, NOW);
+    await sendFriendRequest(db, ota.id, ana.id, NOW);
+    await db.update(users).set({ username: "zeca_bruno" }).where(eq(users.id, zeca.id));
+
+    // "z": ninguém que eu conheço tem z, e com uma letra só não procuro desconhecidos.
+    expect(names(await inviteCandidates(db, ana.id, group.id, "z", NOW))).toEqual([]);
+    // "b": Beto e Bruna começam com b; ota não tem b.
+    expect(names(await inviteCandidates(db, ana.id, group.id, "b", NOW))).toEqual(["Beto", "Bruna"]);
+    // "t": ninguém começa com t, todos contêm: amigos primeiro.
+    expect(names(await inviteCandidates(db, ana.id, group.id, "t", NOW))).toEqual(["ota", "Beto"]);
+    // "ta": ota contém; com duas letras, desconhecidos só aparecem pelo começo do usuário.
+    expect(names(await inviteCandidates(db, ana.id, group.id, "ta", NOW))).toEqual(["ota"]);
+    // "br": Bruna começa com br (primeiro); "zeca_bruno" é desconhecido e não começa com br.
+    expect(names(await inviteCandidates(db, ana.id, group.id, "br", NOW))).toEqual(["Bruna"]);
+    expect(names(await inviteCandidates(db, ana.id, group.id, "zeca", NOW))).toEqual(["Zeca"]);
+  });
+
   it("aceitar põe no grupo; o convite vale 7 dias e não se repete", async () => {
     const { ana, bia } = await people();
     const group = await makeGroup(ana.id, [], "Praia");

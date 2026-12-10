@@ -54,9 +54,13 @@ describe("calendário", () => {
 });
 
 describe("tempo restante dos convites", () => {
-  it("em palavras, arredondando para cima", async () => {
+  it("em palavras, na unidade mais próxima", async () => {
     const { formatRemaining } = await import("./time");
     expect(formatRemaining(7 * 86_400_000)).toBe("7 dias");
+    // Relógio do aparelho um pouco atrás do servidor: continua 7 dias (antes virava 8).
+    expect(formatRemaining(7 * 86_400_000 + 90_000)).toBe("7 dias");
+    expect(formatRemaining(30 * 86_400_000 + 5 * 60_000)).toBe("30 dias");
+    expect(formatRemaining(7 * 86_400_000 - 2 * 3_600_000)).toBe("7 dias");
     expect(formatRemaining(86_400_000 - 1)).toBe("1 dia");
     expect(formatRemaining(5 * 3_600_000 - 60_000)).toBe("5 horas");
     expect(formatRemaining(30 * 60_000)).toBe("30 minutos");

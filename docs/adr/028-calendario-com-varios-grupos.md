@@ -34,6 +34,9 @@ dia livre diz para quais grupos vale. Quem entra num grupo depois deve ver quem 
   distintas nesses grupos: quem está em dois grupos conta uma vez.
 - O "Visível para" do modal começa com o que já foi salvo no dia. Num dia novo, começa com os grupos
   ligados; com todos ligados (ou nenhum), começa em "Todos". Não guarda a última escolha.
+- Meu dia livre só para grupos desligados aparece com borda tracejada verde e não entra na contagem. Um dia
+  marcado como "Todos" nunca fica assim, nem com todos os grupos desligados: vale para qualquer grupo, até
+  os futuros, então aparece como livre normal (ajuste pedido em 2026-12-10).
 - A lista de próximos rolês continua com todos os meus grupos: desligar um grupo só limpa o calendário.
 - Rotas novas: `GET /calendario?de=&ate=` (no máximo 62 dias) e `PUT`/`DELETE /disponibilidade/{dia}`.
 

@@ -29,7 +29,7 @@ function useNow() {
  * Convites que ainda valem: Criado por, Código, Usos, Expira em (contagem regressiva) e Revogar.
  * Tabela na tela grande; cartões no celular.
  */
-export function InvitesTable({ groupId, invites }: { groupId: string; invites: InviteRow[] }) {
+export function InvitesTable({ groupId, invites, canInvite }: { groupId: string; invites: InviteRow[]; canInvite: boolean }) {
   const now = useNow();
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -38,7 +38,9 @@ export function InvitesTable({ groupId, invites }: { groupId: string; invites: I
   function revoke(id: string) {
     startTransition(async () => setError((await revokeInviteLinkAction(groupId, id))?.error));
   }
-  if (live.length === 0) return <p className="text-sm text-muted">Nenhum convite ativo. Crie um em “Convidar”, na tela do grupo.</p>;
+  if (live.length === 0) {
+    return <p className="text-sm text-muted">Nenhum convite ativo.{canInvite && " Crie um em “Criar convite”."}</p>;
+  }
 
   const uses = (i: InviteRow) => `${i.uses}/${i.maxUses ?? "∞"}`;
   const expires = (i: InviteRow) => (i.expiresAt ? formatCountdown(new Date(i.expiresAt).getTime() - now) : "Nunca");

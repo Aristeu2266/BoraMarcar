@@ -51,10 +51,9 @@ export function Calendar(props: CalendarProps) {
   /**
    * Marquei o dia, mas só para grupos desligados no calendário: o dia fica com borda tracejada verde,
    * a bolinha vira um anel, e eu não entro na contagem nem na cor (ninguém dos grupos ligados me vê).
-   * "Todos" fica oculto só quando todos os meus grupos estão desligados.
+   * "Todos" nunca fica oculto, nem com todos os grupos desligados: vale para qualquer grupo, até os futuros.
    */
-  const hiddenForMe = (p: DayAvailability) =>
-    p.groupIds === null ? groups.length > 0 && visibleIds.size === 0 : !p.groupIds.some((id) => visibleIds.has(id));
+  const hiddenForMe = (p: DayAvailability) => p.groupIds !== null && !p.groupIds.some((id) => visibleIds.has(id));
 
   return (
     <section className="card p-3 sm:p-4" aria-label="Calendário de disponibilidade">

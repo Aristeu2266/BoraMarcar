@@ -7,6 +7,8 @@ export interface SettingsSection {
   title: string;
   column: "left" | "right";
   content: ReactNode;
+  /** Botão na linha do título, alinhado à direita. */
+  action?: ReactNode;
 }
 
 /**
@@ -20,7 +22,10 @@ export function SettingsTabs({ sections }: { sections: SettingsSection[] }) {
       .filter((s) => s.column === side)
       .map((s) => (
         <section key={s.key} aria-labelledby={`sec-${s.key}`} className={`card space-y-4 ${active === s.key ? "" : "hidden"} lg:block`}>
-          <h2 id={`sec-${s.key}`} className="text-lg font-bold">{s.title}</h2>
+          <div className="flex min-h-9 items-center justify-between gap-3">
+            <h2 id={`sec-${s.key}`} className="text-lg font-bold">{s.title}</h2>
+            {s.action}
+          </div>
           {s.content}
         </section>
       ));

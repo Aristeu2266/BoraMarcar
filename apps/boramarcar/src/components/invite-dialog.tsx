@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { inviteLinkAction, type InviteLinkView } from "@/app/actions/invites";
 import { inviteCandidatesAction, sendGroupInviteAction } from "@/app/actions/social";
@@ -21,14 +22,20 @@ export function inviteUrl(code: string) {
  * convidar pelo app: amigos primeiro, depois quem divide grupo comigo ("Fulano [Grupo]"), e a busca por
  * nome de usuário (docs/adr/030).
  */
-export function InviteButton({ groupId, groupName }: { groupId: string; groupName: string }) {
+export function InviteButton({ groupId, groupName, label = "Convidar" }: { groupId: string; groupName: string; label?: string }) {
   const [open, setOpen] = useState(false);
+  const router = useRouter();
+  function close() {
+    setOpen(false);
+    // Abrir o modal pode criar ou trocar o meu link: a lista de convites das configurações se atualiza.
+    router.refresh();
+  }
   return (
     <>
       <button type="button" className="btn-primary btn-sm shrink-0" onClick={() => setOpen(true)}>
-        Convidar
+        {label}
       </button>
-      <Modal open={open} onClose={() => setOpen(false)} title={`Convidar amigos para ${groupName}`}>
+      <Modal open={open} onClose={close} title={`Convidar amigos para ${groupName}`}>
         <InvitePanel groupId={groupId} />
       </Modal>
     </>
@@ -148,7 +155,7 @@ function InviteFriends({ groupId }: { groupId: string }) {
         <p className="text-sm text-muted">Carregando…</p>
       ) : people.length === 0 ? (
         <p className="text-sm text-muted">
-          {query.trim().length >= 2 ? "Ninguém para convidar com esse nome." : "Seus amigos aparecem aqui. Use a busca ou mande o link."}
+          {query.trim() ? "Ninguém para convidar com esse nome." : "Seus amigos aparecem aqui. Use a busca ou mande o link."}
         </p>
       ) : (
         <ul className="max-h-64 space-y-2 overflow-y-auto" aria-label="Pessoas para convidar">
