@@ -32,3 +32,4 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [025](025-api-http-versionada.md) | API HTTP versionada com OpenAPI e sessão por cookie ou Bearer | aceita |
 | [026](026-grupos.md) | Grupos com um dono, limite de grupos e permissões por política | aceita |
 | [027](027-wipe-na-migracao-dos-grupos.md) | Apagar o banco na migração dos grupos | aceita |
+| [028](028-calendario-com-varios-grupos.md) | Calendário com vários grupos e "Visível para" na disponibilidade | aceita |

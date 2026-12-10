@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
+  foreignKey,
   date,
   index,
   pgEnum,
@@ -121,6 +123,8 @@ export const groupMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    // Grupo ligado no meu calendário, como as agendas do Google Calendar (docs/adr/028).
+    visibleInCalendar: boolean("visible_in_calendar").notNull().default(true),
   },
   (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index("group_members_user_id_idx").on(t.userId)],
 );
@@ -134,8 +138,38 @@ export const availabilities = pgTable(
     day: date("day", { mode: "string" }).notNull(),
     // Vazio = livre o dia todo.
     availableFrom: time("available_from"),
+    // "Visível para: Todos", inclusive grupos em que eu entrar depois. Sem ela, vale a lista
+    // em availability_groups (docs/adr/028).
+    allGroups: boolean("all_groups").notNull().default(true),
   },
   (t) => [primaryKey({ columns: [t.userId, t.day] }), index("availabilities_day_idx").on(t.day)],
+);
+
+/**
+ * Grupos marcados num "Visível para" que não é "Todos". As duas chaves estrangeiras em cascata
+ * fazem o trabalho sozinhas: desmarcar o dia apaga a lista, e sair do grupo tira o grupo dela.
+ */
+export const availabilityGroups = pgTable(
+  "availability_groups",
+  {
+    userId: uuid("user_id").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    groupId: uuid("group_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.day, t.groupId] }),
+    foreignKey({
+      name: "availability_groups_availability_fk",
+      columns: [t.userId, t.day],
+      foreignColumns: [availabilities.userId, availabilities.day],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "availability_groups_membership_fk",
+      columns: [t.groupId, t.userId],
+      foreignColumns: [groupMembers.groupId, groupMembers.userId],
+    }).onDelete("cascade"),
+    index("availability_groups_group_id_idx").on(t.groupId),
+  ],
 );
 
 export const events = pgTable(

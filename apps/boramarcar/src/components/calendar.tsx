@@ -5,7 +5,8 @@ import { type ReactNode, useEffect, useRef, useState, useTransition } from "reac
 import { clearAvailabilityAction, setAvailabilityAction } from "@/app/actions/availability";
 import { Avatar } from "@/components/avatar";
 import { FormError } from "@/components/form-status";
-import type { DayAvailability } from "@/domain/availability";
+import { GroupIcon } from "@/components/group-icon";
+import type { DayAvailability, VisibleTo } from "@/domain/availability";
 import { orderDayPeople } from "@/lib/day-people";
 import { formatLongDate, formatMonth, formatTime } from "@/lib/time";
 
@@ -18,8 +19,16 @@ export interface CalendarProps {
   viewerId: string;
   availability: Record<string, DayAvailability[]>;
   events: Record<string, { id: string; title: string; arrivalTime: string }[]>;
-  /** Membros aprovados: a cor do dia é a fração deles que está livre. */
+  /** Pessoas dos grupos ligados (eu incluído): a cor do dia é a fração delas que está livre. */
   memberCount: number;
+  /** Meus grupos, com o estado de ligado no calendário (docs/adr/028). */
+  groups: CalendarGroup[];
+}
+
+export interface CalendarGroup {
+  id: string;
+  name: string;
+  visible: boolean;
 }
 
 const WEEKDAYS = ["D", "S", "T", "Q", "Q", "S", "S"];
@@ -35,7 +44,7 @@ function heatClass(count: number, max: number) {
 
 /** Calendário mensal feito à mão em CSS Grid (docs/adr/006): número de livres por dia, toque abre o modal do dia. */
 export function Calendar(props: CalendarProps) {
-  const { month, prevMonth, nextMonth, today, weeks, viewerId, availability, events, memberCount } = props;
+  const { month, prevMonth, nextMonth, today, weeks, viewerId, availability, events, memberCount, groups } = props;
   const [selected, setSelected] = useState<string | null>(null);
 
   return (
@@ -104,6 +113,7 @@ export function Calendar(props: CalendarProps) {
           viewerId={viewerId}
           people={availability[selected] ?? []}
           events={events[selected] ?? []}
+          groups={groups}
           onClose={() => setSelected(null)}
         />
       )}
@@ -121,6 +131,7 @@ function DayModal({
   viewerId,
   people,
   events,
+  groups,
   onClose,
 }: {
   day: string;
@@ -128,6 +139,7 @@ function DayModal({
   viewerId: string;
   people: DayAvailability[];
   events: { id: string; title: string; arrivalTime: string }[];
+  groups: CalendarGroup[];
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -136,6 +148,10 @@ function DayModal({
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<"all" | "from">(mine?.availableFrom ? "from" : "all");
   const [from, setFrom] = useState(mine?.availableFrom ?? "18:00");
+  const [visibleTo, setVisibleTo] = useState<VisibleTo>(() => initialVisibleTo(mine, groups));
+  const groupById = new Map(groups.map((g) => [g.id, g]));
+  // Com um grupo só, os ícones nas linhas não dizem nada.
+  const showGroupIcons = groups.length > 1;
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   const past = day < today;
@@ -146,7 +162,7 @@ function DayModal({
 
   function save() {
     startTransition(async () => {
-      const result = await setAvailabilityAction(day, mode === "all" ? null : from);
+      const result = await setAvailabilityAction(day, mode === "all" ? null : from, visibleTo);
       setError(result?.error);
       if (!result?.error) setEditing(false);
     });
@@ -202,7 +218,7 @@ function DayModal({
           {people.length > 0 ? (
             <ul className="space-y-3">
               {ordered.mine && (
-                <PersonRow person={ordered.mine} you>
+                <PersonRow person={ordered.mine} you groups={showGroupIcons ? groupById : undefined}>
                   {!past && (
                     <button onClick={clear} disabled={pending} className="btn-danger btn-sm ml-auto shrink-0">
                       Desmarcar
@@ -211,7 +227,7 @@ function DayModal({
                 </PersonRow>
               )}
               {ordered.others.map((p) => (
-                <PersonRow key={p.userId} person={p} />
+                <PersonRow key={p.userId} person={p} groups={showGroupIcons ? groupById : undefined} />
               ))}
             </ul>
           ) : (
@@ -248,6 +264,7 @@ function DayModal({
                   aria-label="Horário a partir do qual está livre"
                 />
               )}
+              {groups.length > 0 && <VisibleToPicker groups={groups} value={visibleTo} onChange={setVisibleTo} />}
               <FormError message={error} />
               <div className="flex gap-2">
                 <button onClick={save} disabled={pending} className="btn-primary flex-1">
@@ -274,8 +291,66 @@ function DayModal({
   );
 }
 
-/** Linha de uma pessoa livre no modal do dia; children ficam à direita (o "Desmarcar" na sua linha). */
-function PersonRow({ person, you = false, children }: { person: DayAvailability; you?: boolean; children?: ReactNode }) {
+/**
+ * "Visível para" começa com o que já salvei nesse dia. Num dia novo, começa com os grupos ligados
+ * no calendário; com todos ligados (ou nenhum), começa em "Todos". Não lembra a última escolha.
+ */
+function initialVisibleTo(mine: DayAvailability | undefined, groups: CalendarGroup[]): VisibleTo {
+  if (mine) return mine.groupIds ?? "all";
+  const on = groups.filter((g) => g.visible).map((g) => g.id);
+  return on.length === 0 || on.length === groups.length ? "all" : on;
+}
+
+/** Multi-select de grupos em chips: "Todos" ou uma lista; desmarcar o último grupo volta para "Todos". */
+function VisibleToPicker({ groups, value, onChange }: { groups: CalendarGroup[]; value: VisibleTo; onChange: (v: VisibleTo) => void }) {
+  const all = value === "all";
+  function toggle(id: string) {
+    if (value === "all") return onChange([id]);
+    const next = value.includes(id) ? value.filter((g) => g !== id) : [...value, id];
+    onChange(next.length === 0 ? "all" : next);
+  }
+  const chip = (on: boolean) =>
+    `inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold transition ${
+      on ? "border-accent bg-accent-soft text-accent-strong" : "border-border text-muted hover:bg-surface-2"
+    }`;
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-semibold">Visível para</legend>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" role="checkbox" aria-checked={all} onClick={() => onChange("all")} className={chip(all)}>
+          Todos
+        </button>
+        {groups.map((g) => {
+          const on = !all && value.includes(g.id);
+          return (
+            <button key={g.id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(g.id)} className={chip(on)}>
+              <GroupIcon id={g.id} name={g.name} size="xs" />
+              {g.name}
+            </button>
+          );
+        })}
+      </div>
+      {all && <p className="text-xs text-muted">Todos os seus grupos, inclusive os que você entrar depois.</p>}
+    </fieldset>
+  );
+}
+
+/**
+ * Linha de uma pessoa livre no modal do dia; children ficam à direita (o "Desmarcar" na sua linha).
+ * Com groups, mostra os ícones dos grupos em que vejo a pessoa (na minha linha, para quem deixei visível).
+ */
+function PersonRow({
+  person,
+  you = false,
+  groups,
+  children,
+}: {
+  person: DayAvailability;
+  you?: boolean;
+  groups?: Map<string, CalendarGroup>;
+  children?: ReactNode;
+}) {
+  const icons = (person.groupIds ?? []).flatMap((id) => groups?.get(id) ?? []);
   return (
     <li className="flex items-center gap-3">
       <Avatar name={person.displayName} color={person.avatarColor} size="md" />
@@ -284,7 +359,18 @@ function PersonRow({ person, you = false, children }: { person: DayAvailability;
           {person.displayName}
           {you && <span className="font-normal text-muted"> (você)</span>}
         </p>
-        <p className="text-sm text-muted">{person.availableFrom ? `a partir das ${formatTime(person.availableFrom)}` : "o dia todo"}</p>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+          {person.availableFrom ? `a partir das ${formatTime(person.availableFrom)}` : "o dia todo"}
+          {groups && you && person.groupIds === null && <span>· todos os grupos</span>}
+          {groups && icons.length > 0 && (
+            <span className="inline-flex items-center gap-1" title={icons.map((g) => g.name).join(", ")}>
+              {icons.map((g) => (
+                <GroupIcon key={g.id} id={g.id} name={g.name} size="xs" />
+              ))}
+              <span className="sr-only">{icons.map((g) => g.name).join(", ")}</span>
+            </span>
+          )}
+        </p>
       </div>
       {children}
     </li>

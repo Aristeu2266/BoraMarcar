@@ -15,6 +15,7 @@ export function apiGroup(g: GroupSummary) {
     membros: g.memberCount,
     souDono: g.viewerIsOwner,
     possoCriarRole: g.viewerCanCreateEvent,
+    visivelNoCalendario: g.visibleInCalendar,
   };
 }
 

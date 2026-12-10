@@ -100,6 +100,8 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await modal.getByRole("button", { name: "Estou livre" }).click();
     await modal.getByRole("radio", { name: "A partir das" }).click();
     await modal.getByLabel("Horário a partir do qual está livre").fill("23:30");
+    // Com o único grupo ligado, "Visível para" começa em "Todos".
+    await expect(modal.getByRole("checkbox", { name: "Todos" })).toHaveAttribute("aria-checked", "true");
     await modal.getByRole("button", { name: "Confirmar" }).click();
     await expect(modal.getByRole("listitem").filter({ hasText: "(você)" })).toContainText("a partir das 23h30");
     await expect(modal.getByRole("button", { name: "Mudar horário" })).toBeVisible();
@@ -131,6 +133,30 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await expect(anaPage.locator("html")).toHaveAttribute("data-theme", "light");
     await anaPage.goto(eventUrl);
     await expect(anaPage.locator("html")).toHaveAttribute("data-theme", "light");
+  });
+
+  await test.step("Bia desliga o grupo no calendário e a Ana some do dia", async () => {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+    await biaPage.goto("");
+    await dismissNotices(biaPage);
+    const day = biaPage.locator(`[data-day="${today}"]`);
+    await day.click();
+    await expect(biaPage.getByRole("dialog").getByRole("listitem").filter({ hasText: ana.name })).toBeVisible();
+    await biaPage.getByRole("dialog").getByRole("button", { name: "Fechar" }).click();
+
+    // No celular, "Meus grupos" fica recolhido acima do calendário.
+    await biaPage.locator("summary", { hasText: "Meus grupos" }).click();
+    const toggle = biaPage.getByRole("checkbox", { name: `Mostrar Galera ${suffix} no calendário` });
+    await toggle.uncheck();
+    await expect(day).toHaveAttribute("aria-label", /: 0 livre/);
+    // A escolha fica no banco: a API devolve o grupo desligado e o calendário sem a Ana.
+    const groups = await biaPage.evaluate(() => fetch("/boramarcar/api/v1/grupos").then((r) => r.json()));
+    expect(groups.grupos[0].visivelNoCalendario).toBe(false);
+    const calendar = await biaPage.evaluate((d) => fetch(`/boramarcar/api/v1/calendario?de=${d}&ate=${d}`).then((r) => r.json()), today);
+    expect(calendar.dias).toEqual([]);
+
+    await toggle.check();
+    await expect(day).toHaveAttribute("aria-label", /: 1 livre/);
   });
 
   await test.step("Bia vê o rolê na home, entra e propõe outro horário", async () => {

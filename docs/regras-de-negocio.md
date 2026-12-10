@@ -28,8 +28,15 @@ Resumo das regras implementadas em `apps/boramarcar/src/domain/`, todas validada
 - No modal do dia, a sua linha vem no topo da lista de livres, com o botão **Desmarcar** à direita; depois vem
   quem está livre o dia todo e então por horário, do mais cedo ao mais tarde.
 - Não dá para marcar dias que já passaram.
-- Cada dia mostra quantos estão livres; tocar no dia mostra os nomes e horários. Só aparecem você e quem
-  divide algum grupo com você.
+- Cada dia mostra quantos estão livres; tocar no dia mostra os nomes, os horários e os ícones dos grupos em
+  que você vê a pessoa.
+- **Grupos ligados (ADR-028):** cada grupo da barra lateral tem uma caixa que liga e desliga o grupo no seu
+  calendário, como as agendas do Google Calendar. Grupo novo entra ligado, e a escolha vale em qualquer
+  aparelho. Livres, contagens, cores e 🎉 consideram só os grupos ligados; quem está em dois deles conta uma
+  vez. A sua própria marcação aparece sempre. A lista de próximos rolês não muda.
+- **Visível para:** ao marcar o dia, você escolhe "Todos" (inclusive grupos em que entrar depois) ou alguns
+  grupos. Num dia novo a escolha começa com os grupos ligados no calendário (todos ligados = "Todos"); ao
+  mudar o horário, começa com o que você já tinha salvo. Sair de um grupo tira o grupo das suas marcações.
 - O calendário não tem ligação direta com os rolês (só mostra um 🎉 nos dias que têm rolê).
 
 ## Rolês
