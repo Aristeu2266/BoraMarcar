@@ -2,6 +2,7 @@ import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/db";
 import { groupMembers, groupPermissionGrants, groups, users, type Group } from "@/db/schema";
 import { fail } from "./errors";
+import { relationsWith, type Relation } from "./friends";
 import { isUuid } from "./shared";
 import { groupDescriptionSchema, groupNameSchema, parseOrFail } from "./validation";
 
@@ -286,6 +287,8 @@ export interface GroupMember {
   isOwner: boolean;
   /** Permissões dadas pelo dono a essa pessoa (valem no modo "apenas selecionados"). */
   grants: GroupPermission[];
+  /** Amizade de quem está vendo com essa pessoa ("self" para a própria pessoa). */
+  relation: Relation;
 }
 
 export interface GroupDetail extends GroupSummary {
@@ -302,6 +305,14 @@ export async function setCalendarVisibility(db: DbOrTx, userId: string, groupId:
     .update(groupMembers)
     .set({ visibleInCalendar: visible })
     .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)));
+}
+
+const byName = new Intl.Collator("pt-BR", { sensitivity: "base" });
+
+/** Ordem da lista de membros: o dono, depois eu, depois meus amigos e por fim os demais, em ordem alfabética. */
+export function orderMembers<T extends { isOwner: boolean; relation: Relation; displayName: string }>(members: T[]): T[] {
+  const tier = (m: T) => (m.isOwner ? 0 : m.relation === "self" ? 1 : m.relation === "friend" ? 2 : 3);
+  return [...members].sort((a, b) => tier(a) - tier(b) || byName.compare(a.displayName, b.displayName));
 }
 
 export async function groupDetail(db: DbOrTx, groupId: string, viewerId: string): Promise<GroupDetail | null> {
@@ -329,10 +340,15 @@ export async function groupDetail(db: DbOrTx, groupId: string, viewerId: string)
     .from(groupPermissionGrants)
     .where(eq(groupPermissionGrants.groupId, groupId));
   const grantsOf = (userId: string) => grantRows.filter((g) => g.userId === userId).map((g) => g.permission);
-  // Dono primeiro, depois por ordem de entrada.
-  const members = memberRows
-    .map((m) => ({ ...m, isOwner: m.id === group.ownerId, grants: grantsOf(m.id) }))
-    .sort((a, b) => Number(b.isOwner) - Number(a.isOwner));
+  const relations = await relationsWith(db, viewerId, memberRows.map((m) => m.id).filter((id) => id !== viewerId));
+  const members = orderMembers(
+    memberRows.map((m) => ({
+      ...m,
+      isOwner: m.id === group.ownerId,
+      grants: grantsOf(m.id),
+      relation: m.id === viewerId ? "self" : (relations.get(m.id) ?? "none"),
+    })),
+  );
   return {
     id: group.id,
     name: group.name,

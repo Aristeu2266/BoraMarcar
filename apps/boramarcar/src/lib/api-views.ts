@@ -26,12 +26,22 @@ export function apiGroup(g: GroupSummary) {
   };
 }
 
+/** Amizade de quem pede com a pessoa, como em GET /usuarios. */
+export const API_RELATION = { self: "eu", friend: "amigo", request_sent: "pedido_enviado", request_received: "pedido_recebido", none: "nenhuma" } as const;
+
 export function apiGroupDetail(g: GroupDetail) {
   return {
     ...apiGroup(g),
     quemCriaRole: g.createEventPolicy,
     quemCriaConvite: g.createInvitePolicy,
-    listaDeMembros: g.members.map((m) => ({ ...person(m), usuario: m.username, entrouEm: m.joinedAt.toISOString(), dono: m.isOwner, permissoes: m.grants })),
+    listaDeMembros: g.members.map((m) => ({
+      ...person(m),
+      usuario: m.username,
+      entrouEm: m.joinedAt.toISOString(),
+      dono: m.isOwner,
+      permissoes: m.grants,
+      relacao: API_RELATION[m.relation],
+    })),
   };
 }
 

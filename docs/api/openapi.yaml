@@ -1412,14 +1412,18 @@ components:
             quemCriaConvite: { $ref: "#/components/schemas/Politica" }
             listaDeMembros:
               type: array
-              description: Dono primeiro, depois por ordem de entrada
+              description: O dono, depois eu, depois meus amigos e por fim os demais, em ordem alfabética
               items:
                 allOf:
                   - $ref: "#/components/schemas/Pessoa"
                   - type: object
-                    required: [usuario, entrouEm, dono, permissoes]
+                    required: [usuario, entrouEm, dono, permissoes, relacao]
                     properties:
                       usuario: { type: string }
+                      relacao:
+                        type: string
+                        enum: [eu, amigo, pedido_enviado, pedido_recebido, nenhuma]
+                        description: Minha amizade com a pessoa (para o botão "+ amigo")
                       entrouEm: { type: string, format: date-time }
                       dono: { type: boolean }
                       permissoes:

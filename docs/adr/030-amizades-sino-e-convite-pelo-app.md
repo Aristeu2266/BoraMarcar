@@ -29,6 +29,10 @@ pessoa convidada aceita ou recusa no sino. No perfil, "Permitir que não amigos 
   pendente. Pedidos cruzados viram amizade na hora. Depois de uma recusa, a mesma pessoa só pede de novo
   após 7 dias (recusar não avisa quem pediu). Desfazer a amizade vale para os dois, sem aviso.
 - A busca é pelo começo do nome de usuário (2 letras ou mais), sem listar todo mundo.
+- Na busca do convite para grupo e na lista de membros, amigos e quem divide grupo comigo aparecem já na
+  primeira letra, por nome ou usuário, com quem começa com o texto antes de quem só contém (como no
+  Discord). Desconhecidos continuam só pelo começo do usuário. Na tela do grupo, a lista de membros vem com o
+  dono, eu, meus amigos e os demais (com "+ amigo"), e uma lupa filtra enquanto digito (ajustes de 2026-12-10).
 - `group_invites` (grupo, quem convidou, convidado, status, `expires_at` = 7 dias), com índice único parcial
   para um convite pendente por pessoa e grupo. Amigos sempre podem ser convidados; não amigos, só com
   `users.allow_non_friend_invites` ligado. Quem convida segue a mesma permissão do link (ADR-029); bloqueados

@@ -6,6 +6,7 @@ import { availabilityBetween, countMembers, eventsBetween, setAvailability } fro
 import { listComments, postComment, recentComments } from "@/domain/comments";
 import { DomainError } from "@/domain/errors";
 import { joinEvent } from "@/domain/events";
+import { sendFriendRequest } from "@/domain/friends";
 import { createGroup, groupCreationStatus, groupDetail, MAX_OWNED_GROUPS, myGroups, updateGroup } from "@/domain/groups";
 import { createProposal } from "@/domain/proposals";
 import { eventDetail, pastEvents, upcomingEvents } from "@/domain/queries";
@@ -39,6 +40,31 @@ describe("criar e editar grupo", () => {
     const detail = await groupDetail(db, group.id, ana.id);
     expect(detail).toMatchObject({ viewerIsOwner: true, viewerCanCreateEvent: true, memberCount: 1 });
     expect(detail?.members.map((m) => [m.id, m.isOwner])).toEqual([[ana.id, true]]);
+  });
+
+  it("membros: o dono, depois eu, meus amigos e os demais, em ordem alfabética, com a amizade de cada um", async () => {
+    const only = { inDefaultGroup: false };
+    const zeca = await makeUser("Zeca", "approved", only);
+    const eu = await makeUser("Eu", "approved", only);
+    const [bia, carla, davi, ana] = [await makeUser("Bia", "approved", only), await makeUser("carla", "approved", only), await makeUser("Davi", "approved", only), await makeUser("Ana", "approved", only)];
+    const group = await makeGroup(zeca.id, [davi.id, carla.id, eu.id, bia.id, ana.id], "Praia");
+    // Davi e Bia são meus amigos; pedi a Carla; a Ana me pediu.
+    for (const friend of [davi, bia]) {
+      await sendFriendRequest(db, eu.id, friend.id, NOW);
+      await sendFriendRequest(db, friend.id, eu.id, NOW);
+    }
+    await sendFriendRequest(db, eu.id, carla.id, NOW);
+    await sendFriendRequest(db, ana.id, eu.id, NOW);
+
+    const detail = await groupDetail(db, group.id, eu.id);
+    expect(detail?.members.map((m) => [m.displayName, m.relation])).toEqual([
+      ["Zeca", "none"],
+      ["Eu", "self"],
+      ["Bia", "friend"],
+      ["Davi", "friend"],
+      ["Ana", "request_received"],
+      ["carla", "request_sent"],
+    ]);
   });
 
   it(`no máximo ${MAX_OWNED_GROUPS} grupos como dono`, async () => {
