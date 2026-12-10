@@ -71,6 +71,12 @@ e preencha `BACKUP_REMOTE` no `.env` (ex.: `s3:arist-backups/boramarcar`).
 
 Restaurar: `./scripts/restore.sh backups/boramarcar-AAAAMMDD-HHMMSS.sql.gz`.
 
+As fotos de grupo ficam no volume `uploads` ([ADR-032](adr/032-fotos-de-grupo.md)) e o mesmo script guarda
+uma cópia em `backups/fotos-*.tar.gz`. Para restaurar:
+```sh
+docker compose exec -T boramarcar tar -C /app/uploads -xzf - < backups/fotos-AAAAMMDD-HHMMSS.tar.gz
+```
+
 ## 5. Atualizar
 Automático: todo commit que entra na `main` e passa no CI vai para o ar sozinho
 ([ADR-016](adr/016-deploy-automatico.md)). Configuração única na seção 7.

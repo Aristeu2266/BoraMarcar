@@ -306,6 +306,42 @@ paths:
         "409": { $ref: "#/components/responses/Erro", description: "`group_name_taken`" }
         "422": { $ref: "#/components/responses/Erro", description: "`invalid`" }
 
+  /grupos/{id}/foto:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: trocarFotoDoGrupo
+      summary: Troca a foto do grupo (só o dono)
+      description: O corpo é a imagem crua. Ela é cortada em quadrado e convertida para WebP de 256 px; o original não é guardado.
+      tags: [Grupos]
+      requestBody:
+        required: true
+        content:
+          image/jpeg: { schema: { type: string, format: binary } }
+          image/png: { schema: { type: string, format: binary } }
+          image/webp: { schema: { type: string, format: binary } }
+      responses:
+        "200":
+          description: Foto trocada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [foto]
+                properties:
+                  foto: { $ref: "#/components/schemas/FotoDoGrupo" }
+        "403": { $ref: "#/components/responses/Erro", description: "`not_owner`" }
+        "413": { $ref: "#/components/responses/Erro", description: "`photo_too_large` (mais de 5 MB)" }
+        "415": { $ref: "#/components/responses/Erro", description: "`photo_invalid`: tipo não aceito" }
+        "422": { $ref: "#/components/responses/Erro", description: "`photo_invalid`: não é uma imagem válida" }
+    delete:
+      operationId: tirarFotoDoGrupo
+      summary: Tira a foto (volta para as iniciais; só o dono)
+      tags: [Grupos]
+      responses:
+        "204": { description: Sem foto }
+        "403": { $ref: "#/components/responses/Erro", description: "`not_owner`" }
+
   /grupos/{id}/membros/eu:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -547,12 +583,13 @@ paths:
                 properties:
                   grupo:
                     type: object
-                    required: [id, nome, descricao, membros]
+                    required: [id, nome, descricao, membros, foto]
                     properties:
                       id: { type: string, format: uuid }
                       nome: { type: string }
                       descricao: { type: string }
                       membros: { type: integer }
+                      foto: { $ref: "#/components/schemas/FotoDoGrupo" }
                   jaSouMembro: { type: boolean }
         "403": { $ref: "#/components/responses/Erro", description: "`group_banned`" }
         "404": { $ref: "#/components/responses/Erro", description: "`invite_not_found`" }
@@ -1147,9 +1184,15 @@ components:
       enum: [anyone, selected, owner]
       description: "Qualquer membro, membros escolhidos ou só o dono"
 
+    FotoDoGrupo:
+      type: [string, "null"]
+      description: >-
+        Caminho da foto a partir da raiz do site (/boramarcar/arquivos/<id>.webp): WebP quadrado de 256 px, com
+        cache de um ano (o id muda a cada troca). null = o app mostra as iniciais.
+
     Grupo:
       type: object
-      required: [id, nome, descricao, donoId, membros, souDono, possoCriarRole, possoConvidar, visivelNoCalendario]
+      required: [id, nome, descricao, donoId, membros, souDono, possoCriarRole, possoConvidar, visivelNoCalendario, foto]
       properties:
         id: { type: string, format: uuid }
         nome: { type: string }
@@ -1160,6 +1203,7 @@ components:
         possoCriarRole: { type: boolean }
         possoConvidar: { type: boolean }
         visivelNoCalendario: { type: boolean, description: "Ligado no meu calendário" }
+        foto: { $ref: "#/components/schemas/FotoDoGrupo" }
 
     GrupoDetalhado:
       allOf:
@@ -1198,10 +1242,11 @@ components:
         criadorId: { type: string, format: uuid }
         grupo:
           type: object
-          required: [id, nome]
+          required: [id, nome, foto]
           properties:
             id: { type: string, format: uuid }
             nome: { type: string }
+            foto: { $ref: "#/components/schemas/FotoDoGrupo" }
         presentes: { type: array, items: { $ref: "#/components/schemas/Pessoa" }, description: "Em ordem de chegada" }
         euVou: { type: boolean }
 
@@ -1218,10 +1263,11 @@ components:
         criadorId: { type: string, format: uuid }
         grupo:
           type: object
-          required: [id, nome]
+          required: [id, nome, foto]
           properties:
             id: { type: string, format: uuid }
             nome: { type: string }
+            foto: { $ref: "#/components/schemas/FotoDoGrupo" }
         comecou: { type: boolean, description: "Já começou: só leitura, menos o chat" }
         presentes:
           type: array

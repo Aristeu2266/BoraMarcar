@@ -3,7 +3,7 @@ import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/db";
 import { groupInviteLinks, groupInvites, groupMembers, groups, users } from "@/db/schema";
 import { fail } from "./errors";
-import { assertMember, hasGroupPermission, isMember } from "./groups";
+import { assertMember, groupPhotoPath, hasGroupPermission, isMember } from "./groups";
 import { isBanned } from "./memberships";
 import { isUuid } from "./shared";
 import { DEFAULT_EXPIRY, INVITE_EXPIRY, INVITE_MAX_USES, type InviteExpiry, type InviteMaxUses } from "@/lib/invite-options";
@@ -230,7 +230,7 @@ function assertUsable(link: LinkRow | undefined, now: Date): asserts link is Lin
 const BANNED = "Você não pode entrar nesse grupo.";
 
 export interface InvitePreview {
-  group: { id: string; name: string; description: string; memberCount: number };
+  group: { id: string; name: string; description: string; memberCount: number; photo: string | null };
   /** ok = pode entrar; member = já está no grupo. */
   state: "ok" | "member";
 }
@@ -249,13 +249,20 @@ export async function previewInvite(db: DbOrTx, code: string, viewerId: string |
       revokedAt: groupInviteLinks.revokedAt,
       name: groups.name,
       description: groups.description,
+      photoId: groups.photoId,
       memberCount,
     })
     .from(groupInviteLinks)
     .innerJoin(groups, and(eq(groups.id, groupInviteLinks.groupId), isNull(groups.deletedAt)))
     .where(eq(groupInviteLinks.code, code))
     .limit(1);
-  const group = row && { id: row.groupId, name: row.name, description: row.description, memberCount: row.memberCount };
+  const group = row && {
+    id: row.groupId,
+    name: row.name,
+    description: row.description,
+    memberCount: row.memberCount,
+    photo: groupPhotoPath(row.photoId),
+  };
   // Quem já é membro vê "Você já está no grupo", mesmo com o link vencido.
   if (row && viewerId && (await isMember(db, row.groupId, viewerId))) return { group: group!, state: "member" };
   assertUsable(row, now);

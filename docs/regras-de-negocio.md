@@ -20,6 +20,8 @@ Resumo das regras implementadas em `apps/boramarcar/src/domain/`, todas validada
 - Todo rolê é de um **grupo**, e só os membros do grupo veem o rolê, a presença, as propostas e o chat (ADR-026).
 - Só conta com Google cria grupo, e cada pessoa é dona de no máximo **3** grupos ativos. Quem cria é o **dono**.
 - O nome do grupo é único entre os grupos do mesmo dono (sem diferenciar maiúsculas); a descrição é opcional.
+- **Foto (ADR-032):** opcional, só o dono põe, troca ou tira, ao criar ou editar o grupo. JPEG, PNG ou WebP até
+  5 MB; vira um quadrado de 256 px. Sem foto, o ícone mostra as iniciais do nome.
 - Só o dono muda nome, descrição e permissões. Quem não é membro não vê o grupo.
 - **Permissões (ADR-029):** "Quem pode criar um rolê" e "Quem pode criar um convite", cada uma **qualquer um**
   (padrão), **apenas selecionados** (o dono marca os membros) ou **apenas eu**. O dono sempre pode tudo.

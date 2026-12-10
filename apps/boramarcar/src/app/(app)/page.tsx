@@ -64,7 +64,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </div>
 
       <GroupSidebar
-        groups={groups.map((g) => ({ id: g.id, name: g.name, memberCount: g.memberCount, visibleInCalendar: g.visibleInCalendar }))}
+        groups={groups.map((g) => ({ id: g.id, name: g.name, memberCount: g.memberCount, visibleInCalendar: g.visibleInCalendar, photo: g.photo }))}
         creation={creation}
       />
 
@@ -92,7 +92,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           availability={availability}
           events={events}
           memberCount={memberCount}
-          groups={groups.map((g) => ({ id: g.id, name: g.name, visible: g.visibleInCalendar }))}
+          groups={groups.map((g) => ({ id: g.id, name: g.name, visible: g.visibleInCalendar, photo: g.photo }))}
         />
       </div>
 

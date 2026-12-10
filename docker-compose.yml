@@ -32,6 +32,9 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?defina ADMIN_PASSWORD no .env}
       APP_URL: ${APP_URL:-http://localhost}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    volumes:
+      # Fotos de grupo (docs/adr/032).
+      - uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -55,3 +58,4 @@ volumes:
   pgdata:
   caddy_data:
   caddy_config:
+  uploads:

@@ -40,6 +40,8 @@ const STATUS_BY_CODE: Record<string, number> = {
   group_name_taken: 409,
   group_not_found: 404,
   not_owner: 403,
+  photo_invalid: 422,
+  photo_too_large: 413,
   group_required: 422,
   cannot_create_event: 403,
   event_not_found: 404,

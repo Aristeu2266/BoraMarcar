@@ -3,19 +3,33 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
+import { processPhoto, removeGroupPhoto, setGroupPhoto } from "@/domain/group-photos";
 import { createGroup, setCalendarVisibility, updateGroup, updateGroupPermissions } from "@/domain/groups";
 import { banMember, leaveGroup, removeMember, unbanMember } from "@/domain/memberships";
 import { runAction, str, type ActionState } from "@/lib/action";
 import { requireMember } from "@/lib/auth/current";
+import { getStorage } from "@/lib/storage";
 
 /* Server actions dos grupos: cascas finas sobre domain/groups, como as rotas /api/v1/grupos. */
+
+/** Foto escolhida no formulário (campo "photo"), ou null se nenhuma. */
+async function photoFrom(formData: FormData) {
+  const file = formData.get("photo");
+  if (!(file instanceof File) || file.size === 0) return null;
+  return Buffer.from(await file.arrayBuffer());
+}
 
 export async function createGroupAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireMember();
   let id = "";
   const result = await runAction(async () => {
-    const group = await createGroup(getDb(), user.id, { name: str(formData, "name"), description: str(formData, "description") });
+    const photo = await photoFrom(formData);
+    // Foto inválida para antes de criar o grupo, para não sobrar um grupo sem a foto que a pessoa queria.
+    if (photo) await processPhoto(photo);
+    const db = getDb();
+    const group = await createGroup(db, user.id, { name: str(formData, "name"), description: str(formData, "description") });
     id = group.id;
+    if (photo) await setGroupPhoto(db, getStorage(), user.id, group.id, photo);
   });
   if (result?.error) return result;
   revalidatePath("/", "layout");
@@ -25,7 +39,12 @@ export async function createGroupAction(_prev: ActionState, formData: FormData):
 export async function updateGroupAction(groupId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireMember();
   const result = await runAction(async () => {
-    await updateGroup(getDb(), user.id, groupId, { name: str(formData, "name"), description: str(formData, "description") });
+    const db = getDb();
+    const photo = await photoFrom(formData);
+    if (photo) await processPhoto(photo);
+    await updateGroup(db, user.id, groupId, { name: str(formData, "name"), description: str(formData, "description") });
+    if (photo) await setGroupPhoto(db, getStorage(), user.id, groupId, photo);
+    else if (str(formData, "removePhoto") === "1") await removeGroupPhoto(db, getStorage(), user.id, groupId);
     return { ok: true, message: "Grupo atualizado." };
   });
   revalidatePath("/", "layout");

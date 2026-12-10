@@ -36,3 +36,4 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [029](029-convites-por-link-e-bloqueio.md) | Convites por link, permissões por membro e bloqueio por grupo | aceita |
 | [030](030-amizades-sino-e-convite-pelo-app.md) | Amizades, sino de notificações e convite para grupo pelo app | aceita |
 | [031](031-saida-do-dono.md) | Saída do dono com sucessor ou apagamento do grupo | aceita |
+| [032](032-fotos-de-grupo.md) | Fotos de grupo no disco do servidor, atrás de uma interface | aceita |

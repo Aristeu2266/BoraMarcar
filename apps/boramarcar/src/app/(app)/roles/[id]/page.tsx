@@ -41,7 +41,7 @@ export default async function EventPage({ params }: Params) {
           </p>
         )}
         <Link href={`/grupos/${event.group.id}`} className="inline-flex items-center gap-2 text-sm font-semibold text-muted hover:text-text">
-          <GroupIcon id={event.group.id} name={event.group.name} size="sm" />
+          <GroupIcon id={event.group.id} name={event.group.name} photo={event.group.photo} size="sm" />
           {event.group.name}
         </Link>
         <EventHeader

@@ -5,6 +5,9 @@ import type { EventDetail, EventSummary } from "@/domain/queries";
 
 /* Como grupos e rolês saem na API (docs/api/openapi.yaml): nomes de campo em português, como as telas. */
 
+/** Caminho da foto do grupo a partir da raiz do site (com o /boramarcar), ou null. */
+export const apiPhoto = (photo: string | null) => (photo ? `/boramarcar${photo}` : null);
+
 const person = (p: { id: string; displayName: string; avatarColor: string }) => ({ id: p.id, nome: p.displayName, corAvatar: p.avatarColor });
 
 export function apiGroup(g: GroupSummary) {
@@ -18,6 +21,7 @@ export function apiGroup(g: GroupSummary) {
     possoCriarRole: g.viewerCanCreateEvent,
     possoConvidar: g.viewerCanInvite,
     visivelNoCalendario: g.visibleInCalendar,
+    foto: apiPhoto(g.photo),
   };
 }
 
@@ -38,7 +42,7 @@ export function apiEventSummary(e: EventSummary) {
     horario: e.arrivalTime,
     local: e.place,
     criadorId: e.creatorId,
-    grupo: { id: e.group.id, nome: e.group.name },
+    grupo: { id: e.group.id, nome: e.group.name, foto: apiPhoto(e.group.photo) },
     presentes: e.attendees.map(person),
     euVou: e.viewerIsAttending,
   };
@@ -53,7 +57,7 @@ export function apiEventDetail(e: EventDetail) {
     horario: e.arrivalTime,
     local: e.place,
     criadorId: e.creatorId,
-    grupo: { id: e.group.id, nome: e.group.name },
+    grupo: { id: e.group.id, nome: e.group.name, foto: apiPhoto(e.group.photo) },
     comecou: e.started,
     presentes: e.attendees.map((a) => ({ ...person(a), chegouEm: a.joinedAt.toISOString() })),
     euVou: e.viewerIsAttending,

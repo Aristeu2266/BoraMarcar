@@ -9,7 +9,7 @@ import { GroupIcon } from "@/components/group-icon";
 import { Modal } from "@/components/modal";
 
 export type InvitePreviewView =
-  | { code: string; state: "ok" | "member"; group: { id: string; name: string; description: string; memberCount: number } }
+  | { code: string; state: "ok" | "member"; group: { id: string; name: string; description: string; memberCount: number; photo: string | null } }
   | { code: string; state: "error"; message: string };
 
 /** Modal "Entrar no grupo?" que o link de convite abre sobre o início (docs/adr/029). */
@@ -53,7 +53,7 @@ export function InviteJoinModal({ invite }: { invite: InvitePreviewView }) {
       ) : (
         <div className="space-y-4">
           <div className="flex flex-col items-center gap-2 text-center">
-            <GroupIcon id={invite.group.id} name={invite.group.name} size="lg" />
+            <GroupIcon id={invite.group.id} name={invite.group.name} photo={invite.group.photo} size="lg" />
             <p className="text-xl font-black tracking-tight">{invite.group.name}</p>
             {invite.group.description && <p className="whitespace-pre-line text-sm text-muted">{invite.group.description}</p>}
             <p className="text-xs text-muted">

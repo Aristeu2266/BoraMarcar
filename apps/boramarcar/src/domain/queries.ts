@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "@/db";
 import { attendances, events, groups, proposalVotes, proposals, users } from "@/db/schema";
 import { hasStarted, localNow, toHHMM } from "@/lib/time";
-import { myGroupIds } from "./groups";
+import { groupPhotoPath, myGroupIds } from "./groups";
 import { expireDueProposals } from "./proposals";
 import { canSeeEvent } from "./shared";
 
@@ -24,7 +24,7 @@ export interface EventSummary {
   arrivalTime: string;
   place: string;
   creatorId: string;
-  group: { id: string; name: string };
+  group: { id: string; name: string; photo: string | null };
   attendees: PersonSummary[];
   viewerIsAttending: boolean;
 }
@@ -36,10 +36,10 @@ function visibleTo(viewerId: string, db: DbOrTx, groupId?: string) {
 }
 
 function selectEvents(db: DbOrTx) {
-  return db.select({ event: events, groupName: groups.name }).from(events).innerJoin(groups, eq(groups.id, events.groupId));
+  return db.select({ event: events, groupName: groups.name, groupPhotoId: groups.photoId }).from(events).innerJoin(groups, eq(groups.id, events.groupId));
 }
 
-type EventRow = { event: typeof events.$inferSelect; groupName: string };
+type EventRow = { event: typeof events.$inferSelect; groupName: string; groupPhotoId: string | null };
 
 async function attendeesByEvent(db: DbOrTx, eventIds: string[]) {
   const map = new Map<string, PersonSummary[]>();
@@ -95,7 +95,7 @@ async function withAttendees(db: DbOrTx, rows: EventRow[], viewerId: string) {
     db,
     rows.map((r) => r.event.id),
   );
-  return rows.map(({ event: e, groupName }) => {
+  return rows.map(({ event: e, groupName, groupPhotoId }) => {
     const attendees = byEvent.get(e.id) ?? [];
     return {
       id: e.id,
@@ -104,7 +104,7 @@ async function withAttendees(db: DbOrTx, rows: EventRow[], viewerId: string) {
       arrivalTime: toHHMM(e.arrivalTime),
       place: e.place,
       creatorId: e.creatorId,
-      group: { id: e.groupId, name: groupName },
+      group: { id: e.groupId, name: groupName, photo: groupPhotoPath(groupPhotoId) },
       attendees,
       viewerIsAttending: attendees.some((a) => a.id === viewerId),
     };
@@ -135,7 +135,7 @@ export interface EventDetail {
   arrivalTime: string;
   place: string;
   creatorId: string;
-  group: { id: string; name: string };
+  group: { id: string; name: string; photo: string | null };
   started: boolean;
   attendees: (PersonSummary & { joinedAt: Date })[];
   viewerIsAttending: boolean;
@@ -232,7 +232,7 @@ export async function eventDetail(db: DbOrTx, eventId: string, viewerId: string,
     arrivalTime: toHHMM(event.arrivalTime),
     place: event.place,
     creatorId: event.creatorId,
-    group: { id: event.groupId, name: row.groupName },
+    group: { id: event.groupId, name: row.groupName, photo: groupPhotoPath(row.groupPhotoId) },
     started: hasStarted(event.date, event.arrivalTime, now),
     attendees: attendeeRows,
     viewerIsAttending: attendeeRows.some((a) => a.id === viewerId),

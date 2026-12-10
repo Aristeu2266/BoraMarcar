@@ -14,6 +14,7 @@ export interface SidebarGroup {
   name: string;
   memberCount: number;
   visibleInCalendar: boolean;
+  photo: string | null;
 }
 
 export interface GroupCreation {
@@ -68,7 +69,7 @@ export function GroupSidebar({ groups, creation }: { groups: SidebarGroup[]; cre
                   href={`/grupos/${g.id}`}
                   className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-surface-2 ${active ? "bg-surface-2" : ""} ${visible[g.id] === false ? "opacity-60" : ""}`}
                 >
-                  <GroupIcon id={g.id} name={g.name} size="sm" />
+                  <GroupIcon id={g.id} name={g.name} photo={g.photo} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{g.name}</span>
                     <span className="block text-xs text-muted">
