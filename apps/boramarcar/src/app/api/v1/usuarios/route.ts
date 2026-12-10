@@ -2,8 +2,8 @@ import type { NextRequest } from "next/server";
 import { getDb } from "@/db";
 import { searchUsers } from "@/domain/friends";
 import { apiJson, handleApi, requireApiMember } from "@/lib/api";
+import { API_RELATION as RELATION } from "@/lib/api-views";
 
-const RELATION = { self: "eu", friend: "amigo", request_sent: "pedido_enviado", request_received: "pedido_recebido", none: "nenhuma" } as const;
 
 /** GET /api/v1/usuarios?busca=: pessoas pelo nome de usuário (exato ou começo, 2+ letras). */
 export function GET(request: NextRequest) {

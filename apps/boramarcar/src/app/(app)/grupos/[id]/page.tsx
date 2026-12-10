@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/db";
 import { groupDetail } from "@/domain/groups";
 import { upcomingEvents } from "@/domain/queries";
-import { Avatar } from "@/components/avatar";
 import { EventCard } from "@/components/event-card";
 import { GroupIcon } from "@/components/group-icon";
 import { LiveRefresh } from "@/components/live-refresh";
 import { requireMember } from "@/lib/auth/current";
 import { InviteButton } from "@/components/invite-dialog";
+import { MembersCard } from "./members-card";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return { title: group?.name ?? "Grupo" };
 }
 
-/** Tela do grupo (docs/adr/026): cabeçalho em cima; rolês à esquerda e membros à direita na tela grande. */
+/** Tela do grupo (docs/adr/026): cabeçalho em cima; rolês à esquerda e membros à direita na tela grande, alinhados. */
 export default async function GroupPage({ params }: Params) {
   const user = await requireMember();
   const { id } = await params;
@@ -52,7 +52,8 @@ export default async function GroupPage({ params }: Params) {
 
       <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8 lg:space-y-0">
         <section className="space-y-3">
-          <div className="flex items-center justify-between">
+          {/* Altura fixa: o card de membros, ao lado, começa na altura da lista (lg:mt-12 = esta linha + o espaço). */}
+          <div className="flex min-h-9 items-center justify-between">
             <h2 className="text-lg font-bold">Próximos rolês</h2>
             {group.viewerCanCreateEvent && (
               <Link href={`/roles/novo?grupo=${group.id}`} className="btn-ghost btn-sm text-accent">+ Criar</Link>
@@ -77,24 +78,17 @@ export default async function GroupPage({ params }: Params) {
           )}
         </section>
 
-        <section className="card space-y-3" aria-labelledby="membros">
-          <h2 id="membros" className="font-bold">Membros</h2>
-          <ul className="space-y-3">
-            {group.members.map((m) => (
-              <li key={m.id} className="flex items-center gap-3">
-                <Avatar name={m.displayName} color={m.avatarColor} size="md" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">
-                    {m.displayName}
-                    {m.id === user.id && <span className="font-normal text-muted"> (você)</span>}
-                  </p>
-                  <p className="truncate text-xs text-muted">@{m.username} · desde {fmt.format(m.joinedAt)}</p>
-                </div>
-                {m.isOwner && <span className="chip shrink-0 bg-accent-soft text-accent-strong">Dono</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
+        <MembersCard
+          members={group.members.map((m) => ({
+            id: m.id,
+            username: m.username,
+            displayName: m.displayName,
+            avatarColor: m.avatarColor,
+            isOwner: m.isOwner,
+            relation: m.relation,
+            since: fmt.format(m.joinedAt),
+          }))}
+        />
       </div>
     </div>
   );

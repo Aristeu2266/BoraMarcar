@@ -158,6 +158,16 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     const groupInvite = biaBell.getByRole("listitem").filter({ hasText: `${ana.name} te convidou para o grupo Galera ${suffix}.` });
     await groupInvite.getByRole("button", { name: "Aceitar" }).click();
     await expect(biaPage.getByRole("heading", { name: `Galera ${suffix}` })).toBeVisible();
+
+    // A lupa do card de membros filtra enquanto digita.
+    const members = biaPage.getByRole("list", { name: "Membros do grupo" });
+    await biaPage.getByRole("button", { name: "Buscar membro" }).click();
+    await biaPage.getByRole("searchbox", { name: "Buscar membro" }).fill(ana.name.slice(0, 2));
+    await expect(members.getByRole("listitem").first()).toContainText(ana.name);
+    await biaPage.getByRole("searchbox", { name: "Buscar membro" }).fill("zzzz");
+    await expect(biaPage.getByText("Ninguém com esse nome no grupo.")).toBeVisible();
+    await biaPage.getByRole("button", { name: "Fechar a busca de membros" }).click();
+    await expect(members.getByRole("listitem")).toHaveCount(2);
   });
 
   await test.step("login errado mostra o erro sem apagar os campos", async () => {
