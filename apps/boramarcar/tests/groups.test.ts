@@ -92,7 +92,7 @@ describe("rolês são do grupo", () => {
     await expectCode(createEvent(db, ana.id, { ...base, groupId: "" }, NOW), "group_required");
     await expectCode(createEvent(db, caio.id, { ...base, groupId: group.id }, NOW), "group_not_found");
     const event = await createEvent(db, bia.id, { ...base, groupId: group.id }, NOW);
-    expect((await eventDetail(db, event.id, ana.id, NOW))?.group).toEqual({ id: group.id, name: group.name });
+    expect((await eventDetail(db, event.id, ana.id, NOW))?.group).toEqual({ id: group.id, name: group.name, photo: null });
 
     await db.update(groups).set({ createEventPolicy: "owner" }).where(eq(groups.id, group.id));
     await expectCode(createEvent(db, bia.id, { ...base, groupId: group.id }, NOW), "cannot_create_event");
