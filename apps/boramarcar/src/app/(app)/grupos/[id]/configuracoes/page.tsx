@@ -8,6 +8,7 @@ import { listBans, successorCandidates } from "@/domain/memberships";
 import { GroupForm } from "@/components/group-form";
 import { GroupIcon } from "@/components/group-icon";
 import { requireMember } from "@/lib/auth/current";
+import { InviteButton } from "@/components/invite-dialog";
 import { InvitesTable } from "./invites-table";
 import { LeaveGroupButton, MembersManager, OwnerLeaveButton } from "./members-manager";
 import { POLICY_LABEL, PermissionsForm } from "./permissions-form";
@@ -81,7 +82,8 @@ export default async function GroupSettingsPage({ params }: Params) {
     key: "convites",
     title: owner ? "Convites" : "Meus convites",
     column: "right",
-    content: <InvitesTable groupId={group.id} invites={inviteRows} />,
+    content: <InvitesTable groupId={group.id} invites={inviteRows} canInvite={group.viewerCanInvite} />,
+    action: group.viewerCanInvite ? <InviteButton groupId={group.id} groupName={group.name} label="Criar convite" /> : undefined,
   });
   sections.push({
     key: "membros",

@@ -133,13 +133,17 @@ export function formatInstant(value: Date): string {
   return dateTimeFmt.format(value);
 }
 
-/** Tempo que falta, em palavras, arredondado para cima na maior unidade: "7 dias", "5 horas", "30 minutos". */
+/**
+ * Tempo que falta, em palavras, arredondado para a unidade mais próxima: "7 dias", "5 horas", "30 minutos".
+ * Arredondar para cima em cada etapa (minutos, depois horas, depois dias) somava um dia inteiro quando o
+ * relógio do aparelho estava alguns segundos atrás do servidor: 7 dias e 1 minuto viravam "8 dias".
+ */
 export function formatRemaining(ms: number): string {
   const minutes = Math.max(1, Math.ceil(ms / 60_000));
   if (minutes < 60) return `${minutes} ${minutes === 1 ? "minuto" : "minutos"}`;
-  const hours = Math.ceil(minutes / 60);
+  const hours = Math.round(ms / 3_600_000);
   if (hours < 24) return `${hours} ${hours === 1 ? "hora" : "horas"}`;
-  const days = Math.ceil(hours / 24);
+  const days = Math.round(ms / 86_400_000);
   return `${days} ${days === 1 ? "dia" : "dias"}`;
 }
 
