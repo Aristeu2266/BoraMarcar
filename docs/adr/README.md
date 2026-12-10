@@ -37,3 +37,4 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [030](030-amizades-sino-e-convite-pelo-app.md) | Amizades, sino de notificações e convite para grupo pelo app | aceita |
 | [031](031-saida-do-dono.md) | Saída do dono com sucessor ou apagamento do grupo | aceita |
 | [032](032-fotos-de-grupo.md) | Fotos de grupo no disco do servidor, atrás de uma interface | aceita |
+| [033](033-api-do-role.md) | API v1 do rolê: edição, propostas, votos e chat | aceita |

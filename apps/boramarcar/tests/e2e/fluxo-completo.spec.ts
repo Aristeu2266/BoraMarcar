@@ -367,3 +367,65 @@ test("política de privacidade abre sem login e tem link nas telas de entrada", 
   await expect(page).toHaveURL(/privacidade/);
   await expect(page.getByRole("heading", { name: "Política de privacidade" })).toBeVisible();
 });
+
+test("API v1: rolê com propostas, votos e chat", async ({ request }) => {
+  const signUpApi = async (usuario: string, nome: string) => {
+    const res = await request.post("api/v1/auth/cadastro", { data: { usuario, nome, senha: "senhadaapi1", sessao: "token" } });
+    expect(res.status()).toBe(201);
+    return { Authorization: `Bearer ${(await res.json()).token}` };
+  };
+  const ana = await signUpApi(`apiana_${suffix}`, "Ana API");
+  const bia = await signUpApi(`apibia_${suffix}`, "Bia API");
+  const sql = postgres(process.env.DATABASE_URL ?? "postgres://rolezeiros:rolezeiros@localhost:5432/rolezeiros", { max: 1 });
+  await sql`update users set google_sub = ${`e2e-apiana-${suffix}`} where username = ${`apiana_${suffix}`}`;
+  await sql.end();
+
+  const group = (await (await request.post("api/v1/grupos", { headers: ana, data: { nome: `Pela API ${suffix}` } })).json()).grupo;
+  const link = (await (await request.post(`api/v1/grupos/${group.id}/links`, { headers: ana })).json()).link;
+  expect((await request.post(`api/v1/convites/${link.codigo}/entrar`, { headers: bia })).status()).toBe(201);
+
+  const created = await request.post("api/v1/roles", {
+    headers: ana,
+    data: { grupoId: group.id, nome: "Bar", descricao: "", data: futureDate(), horario: "19:00", local: "Bar do Zé" },
+  });
+  expect(created.status()).toBe(201);
+  const roleId = (await created.json()).role.id;
+  const role = async (headers = ana) => (await (await request.get(`api/v1/roles/${roleId}`, { headers })).json()).role;
+
+  // Sozinha, a Ana muda direto; com a Bia presente, precisa de proposta.
+  const patched = await request.patch(`api/v1/roles/${roleId}`, { headers: ana, data: { nome: "Bar novo", horario: "19:30" } });
+  expect((await patched.json()).role).toMatchObject({ nome: "Bar novo", horario: "19:30" });
+  expect((await request.put(`api/v1/roles/${roleId}/presenca`, { headers: bia })).status()).toBe(204);
+  const blocked = await request.patch(`api/v1/roles/${roleId}`, { headers: ana, data: { local: "Outro" } });
+  expect(await blocked.json()).toMatchObject({ erro: "needs_vote" });
+  expect(blocked.status()).toBe(409);
+
+  // Horário: a Bia propõe (já vota a favor), a Ana vota e a maioria decide.
+  const proposal = await request.post(`api/v1/roles/${roleId}/propostas`, { headers: bia, data: { campo: "horario", valor: "21:00" } });
+  expect(proposal.status()).toBe(201);
+  const { proposta } = await proposal.json();
+  expect(proposta).toMatchObject({ campo: "horario", valor: "21:00", situacao: "aberta", meuVoto: "a_favor" });
+  expect((await role()).propostasAbertas).toHaveLength(1);
+  expect((await request.put(`api/v1/propostas/${proposta.id}/voto`, { headers: ana, data: { voto: "a_favor" } })).status()).toBe(204);
+  expect(await role()).toMatchObject({ horario: "21:00", propostasAbertas: [] });
+
+  // Local: a Bia propõe, apoio não vale para horário, e a criadora decide.
+  const place = (await (await request.post(`api/v1/roles/${roleId}/propostas`, { headers: bia, data: { campo: "local", valor: "Praia" } })).json()).proposta;
+  expect(await (await request.put(`api/v1/propostas/${proposta.id}/apoio`, { headers: bia })).json()).toMatchObject({ erro: "wrong_field" });
+  const notCreator = await request.post(`api/v1/propostas/${place.id}/aceitar`, { headers: bia });
+  expect(notCreator.status()).toBe(403);
+  expect((await request.post(`api/v1/propostas/${place.id}/aceitar`, { headers: ana })).status()).toBe(204);
+  expect((await role(bia)).local).toBe("Praia");
+
+  // Chat.
+  const sent = await request.post(`api/v1/roles/${roleId}/mensagens`, { headers: ana, data: { texto: "Fechado!" } });
+  expect(sent.status()).toBe(201);
+  const { mensagem } = await sent.json();
+  expect(mensagem).toMatchObject({ texto: "Fechado!", autor: { nome: "Ana API" } });
+  expect((await (await request.get(`api/v1/roles/${roleId}/mensagens`, { headers: bia })).json()).mensagens.map((m: { texto: string }) => m.texto)).toEqual([
+    "Fechado!",
+  ]);
+  expect((await (await request.get(`api/v1/roles/${roleId}/mensagens?depois=${mensagem.id}`, { headers: bia })).json()).mensagens).toEqual([]);
+  const empty = await request.post(`api/v1/roles/${roleId}/mensagens`, { headers: bia, data: { texto: "   " } });
+  expect(empty.status()).toBe(422);
+});
