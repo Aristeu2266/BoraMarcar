@@ -20,8 +20,21 @@ Resumo das regras implementadas em `apps/boramarcar/src/domain/`, todas validada
 - Todo rolê é de um **grupo**, e só os membros do grupo veem o rolê, a presença, as propostas e o chat (ADR-026).
 - Só conta com Google cria grupo, e cada pessoa é dona de no máximo **3** grupos ativos. Quem cria é o **dono**.
 - O nome do grupo é único entre os grupos do mesmo dono (sem diferenciar maiúsculas); a descrição é opcional.
-- Só o dono muda nome e descrição. Quem não é membro não vê o grupo.
-- "Quem pode criar um rolê": qualquer membro (padrão) ou só o dono.
+- Só o dono muda nome, descrição e permissões. Quem não é membro não vê o grupo.
+- **Permissões (ADR-029):** "Quem pode criar um rolê" e "Quem pode criar um convite", cada uma **qualquer um**
+  (padrão), **apenas selecionados** (o dono marca os membros) ou **apenas eu**. O dono sempre pode tudo.
+- **Convite por link:** `/boramarcar/convite/<código>`. Quem tem o link entra direto, depois de confirmar no
+  modal "Entrar no grupo?". Sem login, o link leva ao login e, depois de entrar ou criar a conta, o modal
+  aparece sozinho. Opções iguais às do Discord: expira após Nunca, 30 dias, 7 dias (padrão), 1 dia, 12 horas,
+  6 horas, 1 hora ou 30 minutos; usos Ilimitado (padrão), 100, 50, 25, 10, 5 ou 1. "Gerar um novo link" só
+  cria outro código se a configuração mudou. Quem já é membro não gasta uso.
+- O link é recusado com o motivo quando expirou, chegou ao máximo de usos, foi revogado, o grupo foi
+  apagado ou a pessoa está bloqueada.
+- Nas configurações, o dono vê e revoga todos os links que ainda valem; os outros membros, só os seus.
+- **Sair e remover:** qualquer membro sai, menos o dono (a passagem do grupo vem depois). Sair ou ser removido
+  tira a presença dos rolês futuros do grupo (a coroa passa adiante) e revoga os links da pessoa.
+- **Bloquear:** só o dono. Remove e impede voltar por qualquer link. Desbloquear não devolve a pessoa, que
+  precisa de um link que ainda valha.
 
 ## Calendário de disponibilidade
 - Cada membro marca um dia como livre **o dia todo** ou **a partir de um horário**, e pode desmarcar.
@@ -33,7 +46,8 @@ Resumo das regras implementadas em `apps/boramarcar/src/domain/`, todas validada
 - **Grupos ligados (ADR-028):** cada grupo da barra lateral tem uma caixa que liga e desliga o grupo no seu
   calendário, como as agendas do Google Calendar. Grupo novo entra ligado, e a escolha vale em qualquer
   aparelho. Livres, contagens, cores e 🎉 consideram só os grupos ligados; quem está em dois deles conta uma
-  vez. A sua própria marcação aparece sempre. A lista de próximos rolês não muda.
+  vez. A sua própria marcação aparece sempre; se ela vale só para grupos desligados, o dia fica com borda
+  tracejada verde, a bolinha vira um anel e você não entra na contagem nem na cor do dia. A lista de próximos rolês não muda.
 - **Visível para:** ao marcar o dia, você escolhe "Todos" (inclusive grupos em que entrar depois) ou alguns
   grupos. Num dia novo a escolha começa com os grupos ligados no calendário (todos ligados = "Todos"); ao
   mudar o horário, começa com o que você já tinha salvo. Sair de um grupo tira o grupo das suas marcações.

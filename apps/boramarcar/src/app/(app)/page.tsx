@@ -1,19 +1,37 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { getDb } from "@/db";
 import { availabilityBetween, countMembers, eventsBetween } from "@/domain/availability";
+import { DomainError } from "@/domain/errors";
 import { groupCreationStatus, myGroups } from "@/domain/groups";
+import { previewInvite } from "@/domain/invites";
 import { upcomingEvents } from "@/domain/queries";
 import { Calendar } from "@/components/calendar";
 import { EventCard } from "@/components/event-card";
 import { GroupSidebar } from "@/components/group-sidebar";
+import { InviteJoinModal, type InvitePreviewView } from "@/components/invite-join-modal";
 import { LiveRefresh } from "@/components/live-refresh";
 import { requireMember } from "@/lib/auth/current";
+import { PENDING_INVITE_COOKIE } from "@/lib/invite-cookie";
 import { isValidMonth, localNow, monthGrid, shiftMonth, toHHMM } from "@/lib/time";
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
+/** Convite vindo de /convite/<código> (na URL) ou guardado antes do login (no cookie). */
+async function pendingInvite(db: ReturnType<typeof getDb>, userId: string, fromUrl?: string): Promise<InvitePreviewView | null> {
+  const code = fromUrl ?? (await cookies()).get(PENDING_INVITE_COOKIE)?.value;
+  if (!code) return null;
+  try {
+    return { code, ...(await previewInvite(db, code, userId)) };
+  } catch (error) {
+    if (error instanceof DomainError) return { code, state: "error", message: error.message };
+    throw error;
+  }
+}
+
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ mes?: string; convite?: string }> }) {
   const user = await requireMember();
   const db = getDb();
-  const { mes } = await searchParams;
+  const { mes, convite } = await searchParams;
+  const invite = await pendingInvite(db, user.id, convite);
   const today = localNow().date;
   const month = mes && isValidMonth(mes) ? mes : today.slice(0, 7);
   const weeks = monthGrid(month);
@@ -39,6 +57,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   return (
     <div className="space-y-6 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)_22rem] lg:items-start lg:gap-x-6 lg:gap-y-6 lg:space-y-0">
       <LiveRefresh />
+      {invite && <InviteJoinModal key={invite.code} invite={invite} />}
       <div className="lg:col-span-3">
         <h1 className="text-2xl font-black tracking-tight">E aí, {user.displayName.split(" ")[0]}! 👋</h1>
         <p className="text-sm text-muted">Toque num dia para marcar que está livre e ver quem mais pode.</p>

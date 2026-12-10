@@ -46,6 +46,14 @@ function heatClass(count: number, max: number) {
 export function Calendar(props: CalendarProps) {
   const { month, prevMonth, nextMonth, today, weeks, viewerId, availability, events, memberCount, groups } = props;
   const [selected, setSelected] = useState<string | null>(null);
+  const visibleIds = new Set(groups.filter((g) => g.visible).map((g) => g.id));
+  /**
+   * Marquei o dia, mas só para grupos desligados no calendário: o dia fica com borda tracejada verde,
+   * a bolinha vira um anel, e eu não entro na contagem nem na cor (ninguém dos grupos ligados me vê).
+   * "Todos" fica oculto só quando todos os meus grupos estão desligados.
+   */
+  const hiddenForMe = (p: DayAvailability) =>
+    p.groupIds === null ? groups.length > 0 && visibleIds.size === 0 : !p.groupIds.some((id) => visibleIds.has(id));
 
   return (
     <section className="card p-3 sm:p-4" aria-label="Calendário de disponibilidade">
@@ -66,11 +74,14 @@ export function Calendar(props: CalendarProps) {
       </div>
       <div className="grid grid-cols-7 gap-1">
         {weeks.flat().map((day) => {
-          const people = availability[day] ?? [];
+          const all = availability[day] ?? [];
+          const myEntry = all.find((p) => p.userId === viewerId);
+          const mineHidden = !!myEntry && hiddenForMe(myEntry);
+          const people = mineHidden ? all.filter((p) => p.userId !== viewerId) : all;
           const dayEvents = events[day] ?? [];
           const inMonth = day.slice(0, 7) === month;
           const past = day < today;
-          const mine = people.some((p) => p.userId === viewerId);
+          const mine = !!myEntry;
           const isSelected = selected === day;
           return (
             <button
@@ -79,19 +90,25 @@ export function Calendar(props: CalendarProps) {
               data-day={day}
               onClick={() => setSelected(isSelected ? null : day)}
               aria-pressed={isSelected}
-              aria-label={`${formatLongDate(day)}: ${people.length} livre(s)${dayEvents.length ? `, ${dayEvents.length} rolê(s)` : ""}`}
+              aria-label={`${formatLongDate(day)}: ${people.length} livre(s)${mineHidden ? ", você livre só em grupos ocultos" : ""}${dayEvents.length ? `, ${dayEvents.length} rolê(s)` : ""}`}
               className={[
                 "relative flex aspect-square flex-col items-center justify-center rounded-xl text-sm transition lg:aspect-[5/4] lg:text-base",
                 inMonth ? "" : "opacity-35",
                 past ? "opacity-45" : "",
-                heatClass(people.length, memberCount) || "bg-surface-2/60",
+                heatClass(people.length, memberCount) || (mineHidden ? "bg-ok-soft/50" : "bg-surface-2/60"),
+                mineHidden ? "border-2 border-dashed border-ok/70" : "",
                 isSelected ? "ring-2 ring-accent ring-offset-2 ring-offset-surface" : "",
                 day === today ? "font-black outline-2 -outline-offset-2 outline-text/70" : "font-medium",
               ].join(" ")}
             >
               <span className="leading-none">{Number(day.slice(8))}</span>
               {people.length > 0 && <FreeCount n={people.length} className="mt-1" />}
-              {mine && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-ok" aria-hidden />}
+              {mine && (
+                <span
+                  className={`absolute right-1 top-1 h-2 w-2 rounded-full ${mineHidden ? "border-[1.5px] border-ok" : "bg-ok"}`}
+                  aria-hidden
+                />
+              )}
               {dayEvents.length > 0 && (
                 <span className="absolute -left-1 -top-1.5 z-10 text-base leading-none drop-shadow sm:text-lg" aria-hidden>🎉</span>
               )}
@@ -102,6 +119,11 @@ export function Calendar(props: CalendarProps) {
       <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
         <span className="inline-flex items-center gap-1.5"><FreeCount n={3} /> quantos estão livres</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-ok" /> você marcou</span>
+        {groups.some((g) => !g.visible) && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-3.5 w-3.5 rounded-[5px] border-2 border-dashed border-ok/70 bg-ok-soft/50" /> livre só em grupos ocultos
+          </span>
+        )}
         <span className="inline-flex items-center gap-1.5"><span className="text-base leading-none">🎉</span> tem rolê</span>
       </p>
 

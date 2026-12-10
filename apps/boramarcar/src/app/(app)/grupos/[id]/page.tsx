@@ -9,7 +9,7 @@ import { EventCard } from "@/components/event-card";
 import { GroupIcon } from "@/components/group-icon";
 import { LiveRefresh } from "@/components/live-refresh";
 import { requireMember } from "@/lib/auth/current";
-import { EditGroupButton } from "./edit-group-button";
+import { InviteButton } from "@/components/invite-dialog";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -42,7 +42,12 @@ export default async function GroupPage({ params }: Params) {
             {group.viewerIsOwner && " · você é o dono"}
           </p>
         </div>
-        {group.viewerIsOwner && <EditGroupButton group={{ id: group.id, name: group.name, description: group.description }} />}
+        <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
+          {group.viewerCanInvite && <InviteButton groupId={group.id} groupName={group.name} />}
+          <Link href={`/grupos/${group.id}/configuracoes`} className="btn-secondary btn-sm" aria-label="Configurações do grupo">
+            ⚙<span className="hidden sm:inline"> Configurações</span>
+          </Link>
+        </div>
       </header>
 
       <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-8 lg:space-y-0">
@@ -89,7 +94,6 @@ export default async function GroupPage({ params }: Params) {
               </li>
             ))}
           </ul>
-          <p className="text-xs text-muted">Convites para o grupo chegam em breve.</p>
         </section>
       </div>
     </div>

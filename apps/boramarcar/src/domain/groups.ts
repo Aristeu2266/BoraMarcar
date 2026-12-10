@@ -1,6 +1,6 @@
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/db";
-import { groupMembers, groups, users, type Group } from "@/db/schema";
+import { groupMembers, groupPermissionGrants, groups, users, type Group } from "@/db/schema";
 import { fail } from "./errors";
 import { isUuid } from "./shared";
 import { groupDescriptionSchema, groupNameSchema, parseOrFail } from "./validation";
@@ -63,7 +63,7 @@ export async function createGroup(db: Db, userId: string, input: { name: string;
 }
 
 /** Grupo ativo, travado para escrita. */
-async function lockGroup(tx: DbOrTx, groupId: string) {
+export async function lockGroup(tx: DbOrTx, groupId: string) {
   if (!isUuid(groupId)) fail("group_not_found", "Grupo não encontrado.");
   const [group] = await tx
     .select()
@@ -96,6 +96,60 @@ export async function updateGroup(db: Db, userId: string, groupId: string, input
   }
 }
 
+const POLICIES: GroupPolicy[] = ["anyone", "selected", "owner"];
+
+export interface PermissionsInput {
+  createEventPolicy?: string;
+  createInvitePolicy?: string;
+  /** Membros escolhidos para criar rolê (substitui a lista). */
+  eventGrantees?: string[];
+  /** Membros escolhidos para criar convite (substitui a lista). */
+  inviteGrantees?: string[];
+}
+
+/**
+ * Permissões do grupo (só o dono): "Quem pode criar um rolê" e "Quem pode criar um convite", cada uma
+ * qualquer um, apenas selecionados ou apenas eu. As listas de escolhidos ficam guardadas mesmo fora do
+ * modo "selected", para não se perderem ao trocar de modo e voltar.
+ */
+export async function updateGroupPermissions(db: Db, userId: string, groupId: string, input: PermissionsInput) {
+  const policy = (value: string | undefined, current: GroupPolicy) => {
+    if (value === undefined) return current;
+    if (!POLICIES.includes(value as GroupPolicy)) fail("invalid", "Permissão inválida.");
+    return value as GroupPolicy;
+  };
+  await db.transaction(async (tx) => {
+    const group = await lockGroup(tx, groupId);
+    await assertMember(tx, groupId, userId);
+    if (group.ownerId !== userId) fail("not_owner", "Só o dono do grupo muda as permissões.");
+    await tx
+      .update(groups)
+      .set({
+        createEventPolicy: policy(input.createEventPolicy, group.createEventPolicy),
+        createInvitePolicy: policy(input.createInvitePolicy, group.createInvitePolicy),
+      })
+      .where(eq(groups.id, groupId));
+
+    const members = new Set(
+      (await tx.select({ id: groupMembers.userId }).from(groupMembers).where(eq(groupMembers.groupId, groupId))).map((m) => m.id),
+    );
+    const lists: [GroupPermission, string[] | undefined][] = [
+      ["create_event", input.eventGrantees],
+      ["create_invite", input.inviteGrantees],
+    ];
+    for (const [permission, list] of lists) {
+      if (list === undefined) continue;
+      // O dono já pode tudo; quem não é membro não entra na lista.
+      const ids = [...new Set(list)].filter((id) => id !== group.ownerId);
+      if (!ids.every((id) => members.has(id))) fail("not_member", "Só membros do grupo podem ser escolhidos.");
+      await tx
+        .delete(groupPermissionGrants)
+        .where(and(eq(groupPermissionGrants.groupId, groupId), eq(groupPermissionGrants.permission, permission)));
+      if (ids.length > 0) await tx.insert(groupPermissionGrants).values(ids.map((id) => ({ groupId, userId: id, permission })));
+    }
+  });
+}
+
 export async function isMember(db: DbOrTx, groupId: string, userId: string) {
   if (!isUuid(groupId)) return false;
   const [row] = await db
@@ -112,10 +166,44 @@ export async function assertMember(db: DbOrTx, groupId: string, userId: string) 
   if (!(await isMember(db, groupId, userId))) fail("group_not_found", "Grupo não encontrado.");
 }
 
-/** Regra de "Quem pode criar um rolê" (os membros escolhidos chegam com as configurações do grupo). */
-export function canCreateEvent(group: Pick<Group, "ownerId" | "createEventPolicy">, userId: string) {
-  if (group.ownerId === userId) return true;
-  return group.createEventPolicy === "anyone";
+export type GroupPermission = "create_event" | "create_invite";
+
+/**
+ * Regra de "Quem pode criar um rolê/convite" (docs/adr/029): o dono sempre pode; "anyone" libera todos;
+ * "selected" só quem o dono escolheu (granted); "owner" só o dono.
+ */
+export function allowedByPolicy(policy: GroupPolicy, isOwner: boolean, granted: boolean) {
+  if (isOwner) return true;
+  if (policy === "anyone") return true;
+  return policy === "selected" && granted;
+}
+
+/** Se a pessoa foi escolhida para a permissão no grupo (só importa no modo "selected"). */
+function grantedSql(permission: GroupPermission, userId: string) {
+  return sql<boolean>`exists (select 1 from ${groupPermissionGrants} pg
+    where pg.group_id = ${groups.id} and pg.user_id = ${userId} and pg.permission = ${permission})`;
+}
+
+async function isGranted(db: DbOrTx, groupId: string, userId: string, permission: GroupPermission) {
+  const [row] = await db
+    .select({ userId: groupPermissionGrants.userId })
+    .from(groupPermissionGrants)
+    .where(
+      and(
+        eq(groupPermissionGrants.groupId, groupId),
+        eq(groupPermissionGrants.userId, userId),
+        eq(groupPermissionGrants.permission, permission),
+      ),
+    )
+    .limit(1);
+  return !!row;
+}
+
+/** Pode criar rolê/convite nesse grupo? (Quem chama já conferiu que é membro.) */
+export async function hasGroupPermission(db: DbOrTx, group: Group, userId: string, permission: GroupPermission) {
+  const policy = permission === "create_event" ? group.createEventPolicy : group.createInvitePolicy;
+  const isOwner = group.ownerId === userId;
+  return allowedByPolicy(policy, isOwner, !isOwner && policy === "selected" && (await isGranted(db, group.id, userId, permission)));
 }
 
 /** Confere se a pessoa pode criar rolê no grupo; devolve o grupo. */
@@ -123,7 +211,7 @@ export async function assertCanCreateEvent(tx: DbOrTx, groupId: string, userId: 
   if (!groupId) fail("group_required", "Escolha o grupo do rolê.");
   await assertMember(tx, groupId, userId);
   const [group] = await tx.select().from(groups).where(eq(groups.id, groupId)).limit(1);
-  if (!canCreateEvent(group, userId)) fail("cannot_create_event", "Nesse grupo, só algumas pessoas criam rolês.");
+  if (!(await hasGroupPermission(tx, group, userId, "create_event"))) fail("cannot_create_event", "Nesse grupo, só algumas pessoas criam rolês.");
   return group;
 }
 
@@ -135,6 +223,7 @@ export interface GroupSummary {
   memberCount: number;
   viewerIsOwner: boolean;
   viewerCanCreateEvent: boolean;
+  viewerCanInvite: boolean;
   /** Ligado no meu calendário (docs/adr/028). */
   visibleInCalendar: boolean;
 }
@@ -149,8 +238,11 @@ export async function myGroups(db: DbOrTx, userId: string): Promise<GroupSummary
       description: groups.description,
       ownerId: groups.ownerId,
       createEventPolicy: groups.createEventPolicy,
+      createInvitePolicy: groups.createInvitePolicy,
       visibleInCalendar: groupMembers.visibleInCalendar,
       memberCount,
+      eventGranted: grantedSql("create_event", userId),
+      inviteGranted: grantedSql("create_invite", userId),
     })
     .from(groupMembers)
     .innerJoin(groups, eq(groups.id, groupMembers.groupId))
@@ -163,7 +255,8 @@ export async function myGroups(db: DbOrTx, userId: string): Promise<GroupSummary
     ownerId: g.ownerId,
     memberCount: g.memberCount,
     viewerIsOwner: g.ownerId === userId,
-    viewerCanCreateEvent: canCreateEvent(g, userId),
+    viewerCanCreateEvent: allowedByPolicy(g.createEventPolicy, g.ownerId === userId, g.eventGranted),
+    viewerCanInvite: allowedByPolicy(g.createInvitePolicy, g.ownerId === userId, g.inviteGranted),
     visibleInCalendar: g.visibleInCalendar,
   }));
 }
@@ -184,6 +277,8 @@ export interface GroupMember {
   avatarColor: string;
   joinedAt: Date;
   isOwner: boolean;
+  /** Permissões dadas pelo dono a essa pessoa (valem no modo "apenas selecionados"). */
+  grants: GroupPermission[];
 }
 
 export interface GroupDetail extends GroupSummary {
@@ -222,9 +317,14 @@ export async function groupDetail(db: DbOrTx, groupId: string, viewerId: string)
     .innerJoin(users, eq(users.id, groupMembers.userId))
     .where(eq(groupMembers.groupId, groupId))
     .orderBy(asc(groupMembers.joinedAt), asc(users.displayName));
+  const grantRows = await db
+    .select({ userId: groupPermissionGrants.userId, permission: groupPermissionGrants.permission })
+    .from(groupPermissionGrants)
+    .where(eq(groupPermissionGrants.groupId, groupId));
+  const grantsOf = (userId: string) => grantRows.filter((g) => g.userId === userId).map((g) => g.permission);
   // Dono primeiro, depois por ordem de entrada.
   const members = memberRows
-    .map((m) => ({ ...m, isOwner: m.id === group.ownerId }))
+    .map((m) => ({ ...m, isOwner: m.id === group.ownerId, grants: grantsOf(m.id) }))
     .sort((a, b) => Number(b.isOwner) - Number(a.isOwner));
   return {
     id: group.id,
@@ -233,7 +333,8 @@ export async function groupDetail(db: DbOrTx, groupId: string, viewerId: string)
     ownerId: group.ownerId,
     memberCount: members.length,
     viewerIsOwner: group.ownerId === viewerId,
-    viewerCanCreateEvent: canCreateEvent(group, viewerId),
+    viewerCanCreateEvent: allowedByPolicy(group.createEventPolicy, group.ownerId === viewerId, grantsOf(viewerId).includes("create_event")),
+    viewerCanInvite: allowedByPolicy(group.createInvitePolicy, group.ownerId === viewerId, grantsOf(viewerId).includes("create_invite")),
     visibleInCalendar: me?.visibleInCalendar ?? true,
     createEventPolicy: group.createEventPolicy,
     createInvitePolicy: group.createInvitePolicy,

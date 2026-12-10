@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
-import { createGroup, setCalendarVisibility, updateGroup } from "@/domain/groups";
+import { createGroup, setCalendarVisibility, updateGroup, updateGroupPermissions } from "@/domain/groups";
+import { banMember, leaveGroup, removeMember, unbanMember } from "@/domain/memberships";
 import { runAction, str, type ActionState } from "@/lib/action";
 import { requireMember } from "@/lib/auth/current";
 
@@ -36,5 +37,51 @@ export async function setCalendarVisibilityAction(groupId: string, visible: bool
   const user = await requireMember();
   const result = await runAction(() => setCalendarVisibility(getDb(), user.id, String(groupId), visible === true));
   revalidatePath("/");
+  return result;
+}
+
+/** Permissões (só o dono). Os membros escolhidos vêm como várias entradas do mesmo nome no formulário. */
+export async function updatePermissionsAction(groupId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  const user = await requireMember();
+  const ids = (key: string) => formData.getAll(key).filter((v): v is string => typeof v === "string");
+  const result = await runAction(async () => {
+    await updateGroupPermissions(getDb(), user.id, groupId, {
+      createEventPolicy: str(formData, "createEventPolicy"),
+      createInvitePolicy: str(formData, "createInvitePolicy"),
+      eventGrantees: ids("eventGrantees"),
+      inviteGrantees: ids("inviteGrantees"),
+    });
+    return { ok: true, message: "Permissões salvas." };
+  });
+  revalidatePath("/", "layout");
+  return result;
+}
+
+export async function leaveGroupAction(groupId: string): Promise<ActionState> {
+  const user = await requireMember();
+  const result = await runAction(() => leaveGroup(getDb(), user.id, String(groupId)));
+  if (result?.error) return result;
+  revalidatePath("/", "layout");
+  redirect("/");
+}
+
+export async function removeMemberAction(groupId: string, userId: string): Promise<ActionState> {
+  const user = await requireMember();
+  const result = await runAction(() => removeMember(getDb(), user.id, String(groupId), String(userId)));
+  revalidatePath("/", "layout");
+  return result;
+}
+
+export async function banMemberAction(groupId: string, userId: string): Promise<ActionState> {
+  const user = await requireMember();
+  const result = await runAction(() => banMember(getDb(), user.id, String(groupId), String(userId)));
+  revalidatePath("/", "layout");
+  return result;
+}
+
+export async function unbanMemberAction(groupId: string, userId: string): Promise<ActionState> {
+  const user = await requireMember();
+  const result = await runAction(() => unbanMember(getDb(), user.id, String(groupId), String(userId)));
+  revalidatePath("/", "layout");
   return result;
 }
