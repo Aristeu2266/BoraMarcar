@@ -48,6 +48,16 @@ const STATUS_BY_CODE: Record<string, number> = {
   not_attendee: 409,
   confirm_delete_required: 409,
   visible_to_required: 422,
+  not_member: 404,
+  cannot_invite: 403,
+  cannot_revoke: 403,
+  invite_not_found: 404,
+  invite_revoked: 410,
+  invite_expired: 410,
+  invite_used_up: 410,
+  group_banned: 403,
+  owner_cannot_leave: 409,
+  cannot_remove_owner: 409,
 };
 
 export function apiError(status: number, code: string, message: string) {

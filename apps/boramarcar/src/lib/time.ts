@@ -132,3 +132,26 @@ const dateTimeFmt = new Intl.DateTimeFormat("pt-BR", {
 export function formatInstant(value: Date): string {
   return dateTimeFmt.format(value);
 }
+
+/** Tempo que falta, em palavras, arredondado para cima na maior unidade: "7 dias", "5 horas", "30 minutos". */
+export function formatRemaining(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes < 60) return `${minutes} ${minutes === 1 ? "minuto" : "minutos"}`;
+  const hours = Math.ceil(minutes / 60);
+  if (hours < 24) return `${hours} ${hours === 1 ? "hora" : "horas"}`;
+  const days = Math.ceil(hours / 24);
+  return `${days} ${days === 1 ? "dia" : "dias"}`;
+}
+
+/** Contagem regressiva curta: "6d 23h 59min", "4h 05min" ou "12:09" (menos de uma hora). */
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(total / 86_400);
+  const hours = Math.floor((total % 86_400) / 3_600);
+  const minutes = Math.floor((total % 3_600) / 60);
+  const seconds = total % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (days > 0) return `${days}d ${hours}h ${pad(minutes)}min`;
+  if (hours > 0) return `${hours}h ${pad(minutes)}min`;
+  return `${pad(minutes)}:${pad(seconds)}`;
+}

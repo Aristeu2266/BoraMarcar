@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { markNoticesSeenAction } from "@/app/actions/notices";
 import type { Notice } from "@/domain/notifications";
 import { useLive } from "@/hooks/use-live";
+import { getModalHold, getServerModalHold, subscribeModalHold } from "@/lib/modal-hold";
 
 // Avisos novos chegam pelo tempo real (docs/adr/020); a consulta periódica fica só de garantia.
 const POLL_MS = 60_000;
@@ -17,6 +18,8 @@ export function NoticesPopup({ initial }: { initial: Notice[] }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   // Ids já dispensados: uma consulta que volte antes do servidor gravar o "ciente" não reabre o pop-up.
   const dismissed = useRef(new Set<number>());
+  // Com o modal do convite aberto, os avisos esperam a vez.
+  const held = useSyncExternalStore(subscribeModalHold, getModalHold, getServerModalHold);
 
   const check = useCallback(async () => {
     try {
@@ -48,9 +51,10 @@ export function NoticesPopup({ initial }: { initial: Notice[] }) {
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (open && notices.length > 0 && !dialog.open) dialog.showModal();
-    if ((!open || notices.length === 0) && dialog.open) dialog.close();
-  }, [open, notices.length]);
+    const show = open && !held && notices.length > 0;
+    if (show && !dialog.open) dialog.showModal();
+    if (!show && dialog.open) dialog.close();
+  }, [open, held, notices.length]);
 
   function dismiss() {
     const ids = notices.map((n) => n.id);

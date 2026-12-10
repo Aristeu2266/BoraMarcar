@@ -270,7 +270,10 @@ paths:
         "404": { $ref: "#/components/responses/Erro", description: "`group_not_found`" }
     patch:
       operationId: editarGrupo
-      summary: Muda nome e descrição (só o dono)
+      summary: Muda nome, descrição e permissões (só o dono)
+      description: |
+        Os campos são opcionais. `escolhidosRole` e `escolhidosConvite` substituem as listas de membros escolhidos
+        do modo "selected"; elas ficam guardadas mesmo em outro modo (docs/adr/029).
       tags: [Grupos]
       requestBody:
         required: true
@@ -281,6 +284,10 @@ paths:
               properties:
                 nome: { type: string, minLength: 1, maxLength: 50 }
                 descricao: { type: string, maxLength: 300 }
+                quemCriaRole: { $ref: "#/components/schemas/Politica" }
+                quemCriaConvite: { $ref: "#/components/schemas/Politica" }
+                escolhidosRole: { type: array, items: { type: string, format: uuid } }
+                escolhidosConvite: { type: array, items: { type: string, format: uuid } }
       responses:
         "200":
           description: Grupo atualizado
@@ -293,7 +300,9 @@ paths:
                   grupo: { $ref: "#/components/schemas/GrupoDetalhado" }
         "403": { $ref: "#/components/responses/Erro", description: "`not_owner`" }
         "404": { $ref: "#/components/responses/Erro" }
+        "404": { $ref: "#/components/responses/Erro", description: "`not_member` (escolhido que não é membro)" }
         "409": { $ref: "#/components/responses/Erro", description: "`group_name_taken`" }
+        "422": { $ref: "#/components/responses/Erro", description: "`invalid`" }
 
   /grupos/{id}/membros/eu:
     parameters:
@@ -325,6 +334,200 @@ paths:
                   visivelNoCalendario: { type: boolean }
         "404": { $ref: "#/components/responses/Erro", description: "`group_not_found`" }
         "422": { $ref: "#/components/responses/Erro" }
+
+  /grupos/{id}/membros/{userId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: removerMembro
+      summary: Remove alguém do grupo (só o dono)
+      description: A pessoa sai dos rolês futuros do grupo e os links dela são revogados. Volta com um convite.
+      tags: [Membros]
+      responses:
+        "204": { description: Removida }
+        "403": { $ref: "#/components/responses/Erro", description: "`not_owner`" }
+        "404": { $ref: "#/components/responses/Erro", description: "`group_not_found` ou `not_member`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`cannot_remove_owner`" }
+
+  /grupos/{id}/sair:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: sairDoGrupo
+      summary: Sai do grupo
+      description: Sai dos rolês futuros do grupo e revoga os próprios links. O dono ainda não sai (a sucessão vem depois).
+      tags: [Membros]
+      responses:
+        "204": { description: Saiu }
+        "404": { $ref: "#/components/responses/Erro" }
+        "409": { $ref: "#/components/responses/Erro", description: "`owner_cannot_leave`" }
+
+  /grupos/{id}/bloqueios:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarBloqueados
+      summary: Bloqueados do grupo (só o dono)
+      tags: [Membros]
+      responses:
+        "200":
+          description: Bloqueados
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bloqueados]
+                properties:
+                  bloqueados:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/Pessoa"
+                        - type: object
+                          required: [usuario, bloqueadoEm]
+                          properties:
+                            usuario: { type: string }
+                            bloqueadoEm: { type: string, format: date-time }
+        "403": { $ref: "#/components/responses/Erro", description: "`not_owner`" }
+    post:
+      operationId: bloquear
+      summary: Bloqueia alguém (e remove do grupo)
+      tags: [Membros]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuarioId]
+              properties:
+                usuarioId: { type: string, format: uuid }
+      responses:
+        "204": { description: Bloqueada (bloquear de novo não muda nada) }
+        "403": { $ref: "#/components/responses/Erro", description: "`not_owner`" }
+        "404": { $ref: "#/components/responses/Erro", description: "`not_member`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`cannot_remove_owner`" }
+
+  /grupos/{id}/bloqueios/{userId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: desbloquear
+      summary: Desbloqueia (a pessoa precisa de um convite novo para voltar)
+      tags: [Membros]
+      responses:
+        "204": { description: Desbloqueada }
+        "403": { $ref: "#/components/responses/Erro", description: "`not_owner`" }
+
+  /grupos/{id}/links:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarLinks
+      summary: Links de convite que ainda valem
+      description: O dono vê todos; os outros membros, só os seus.
+      tags: [Convites]
+      responses:
+        "200":
+          description: Links
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [links]
+                properties:
+                  links: { type: array, items: { $ref: "#/components/schemas/LinkDeConvite" } }
+        "404": { $ref: "#/components/responses/Erro" }
+    post:
+      operationId: meuLink
+      summary: Meu link do grupo (ou "Gerar um novo link")
+      description: |
+        Sem corpo: devolve o meu link ativo do grupo, ou cria um com o padrão (7 dias, ilimitado). Com `expiraApos`
+        e/ou `maxUsos`: reaproveita o meu link se a configuração for a mesma, senão cria outro. Opções iguais às do
+        Discord (docs/adr/029).
+      tags: [Convites]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expiraApos: { $ref: "#/components/schemas/ExpiraApos" }
+                maxUsos: { $ref: "#/components/schemas/MaxUsos" }
+      responses:
+        "200":
+          description: Link
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [link]
+                properties:
+                  link: { $ref: "#/components/schemas/LinkDeConvite" }
+        "403": { $ref: "#/components/responses/Erro", description: "`cannot_invite`" }
+        "404": { $ref: "#/components/responses/Erro" }
+        "422": { $ref: "#/components/responses/Erro", description: "`invalid`" }
+
+  /links/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: revogarLink
+      summary: Revoga um link (o dono do grupo ou quem criou)
+      tags: [Convites]
+      responses:
+        "204": { description: Revogado }
+        "403": { $ref: "#/components/responses/Erro", description: "`cannot_revoke`" }
+        "404": { $ref: "#/components/responses/Erro", description: "`invite_not_found`" }
+
+  /convites/{codigo}:
+    parameters:
+      - { name: codigo, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9]{8}$" } }
+    get:
+      operationId: verConvite
+      summary: O grupo de um link de convite
+      description: Funciona sem login. Logado, diz se já sou membro (aí o link não precisa estar valendo).
+      tags: [Convites]
+      security: [{}, { cookie: [] }, { bearer: [] }]
+      responses:
+        "200":
+          description: Grupo do convite
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [grupo, jaSouMembro]
+                properties:
+                  grupo:
+                    type: object
+                    required: [id, nome, descricao, membros]
+                    properties:
+                      id: { type: string, format: uuid }
+                      nome: { type: string }
+                      descricao: { type: string }
+                      membros: { type: integer }
+                  jaSouMembro: { type: boolean }
+        "403": { $ref: "#/components/responses/Erro", description: "`group_banned`" }
+        "404": { $ref: "#/components/responses/Erro", description: "`invite_not_found`" }
+        "410": { $ref: "#/components/responses/Erro", description: "`invite_revoked`, `invite_expired` ou `invite_used_up`" }
+
+  /convites/{codigo}/entrar:
+    parameters:
+      - { name: codigo, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: entrarPeloConvite
+      summary: Entra no grupo pelo link
+      description: Quem já é membro recebe 200 sem gastar uso.
+      tags: [Convites]
+      responses:
+        "200": { $ref: "#/components/responses/Entrada", description: Já era membro }
+        "201": { $ref: "#/components/responses/Entrada", description: Entrou }
+        "403": { $ref: "#/components/responses/Erro", description: "`group_banned`" }
+        "404": { $ref: "#/components/responses/Erro", description: "`invite_not_found`" }
+        "410": { $ref: "#/components/responses/Erro", description: "`invite_revoked`, `invite_expired` ou `invite_used_up`" }
 
   /roles:
     get:
@@ -496,6 +699,16 @@ components:
       scheme: bearer
 
   responses:
+    Entrada:
+      description: Resultado da entrada pelo convite
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [grupoId, jaEraMembro]
+            properties:
+              grupoId: { type: string, format: uuid }
+              jaEraMembro: { type: boolean }
     Erro:
       description: Erro de negócio ou de validação
       content:
@@ -588,7 +801,7 @@ components:
 
     Grupo:
       type: object
-      required: [id, nome, descricao, donoId, membros, souDono, possoCriarRole, visivelNoCalendario]
+      required: [id, nome, descricao, donoId, membros, souDono, possoCriarRole, possoConvidar, visivelNoCalendario]
       properties:
         id: { type: string, format: uuid }
         nome: { type: string }
@@ -597,6 +810,7 @@ components:
         membros: { type: integer, description: "Quantos membros" }
         souDono: { type: boolean }
         possoCriarRole: { type: boolean }
+        possoConvidar: { type: boolean }
         visivelNoCalendario: { type: boolean, description: "Ligado no meu calendário" }
 
     GrupoDetalhado:
@@ -614,11 +828,15 @@ components:
                 allOf:
                   - $ref: "#/components/schemas/Pessoa"
                   - type: object
-                    required: [usuario, entrouEm, dono]
+                    required: [usuario, entrouEm, dono, permissoes]
                     properties:
                       usuario: { type: string }
                       entrouEm: { type: string, format: date-time }
                       dono: { type: boolean }
+                      permissoes:
+                        type: array
+                        description: Permissões dadas pelo dono (valem no modo "selected")
+                        items: { $ref: "#/components/schemas/Permissao" }
 
     RoleResumo:
       type: object
@@ -717,3 +935,31 @@ components:
                     nome: { type: string }
                     horario: { type: string }
                     grupoId: { type: string, format: uuid }
+
+    Permissao:
+      type: string
+      enum: [create_event, create_invite]
+
+    ExpiraApos:
+      type: string
+      enum: [nunca, 30d, 7d, 1d, 12h, 6h, 1h, 30min]
+      default: 7d
+
+    MaxUsos:
+      description: null = ilimitado (padrão)
+      type: [integer, "null"]
+      enum: [null, 100, 50, 25, 10, 5, 1]
+
+    LinkDeConvite:
+      type: object
+      required: [id, codigo, grupoId, criadoPor, usos, maxUsos, expiraApos, expiraEm, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        codigo: { type: string, description: "Vai na URL /boramarcar/convite/<codigo>" }
+        grupoId: { type: string, format: uuid }
+        criadoPor: { $ref: "#/components/schemas/Pessoa" }
+        usos: { type: integer }
+        maxUsos: { $ref: "#/components/schemas/MaxUsos" }
+        expiraApos: { $ref: "#/components/schemas/ExpiraApos" }
+        expiraEm: { type: [string, "null"], format: date-time }
+        criadoEm: { type: string, format: date-time }

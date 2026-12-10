@@ -73,11 +73,43 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await expect(anaPage.getByRole("heading", { name: `Galera ${suffix}` })).toBeVisible();
     await expect(anaPage.getByText("você é o dono")).toBeVisible();
 
-    const groupId = anaPage.url().split("/grupos/")[1];
-    await sql`insert into group_members (group_id, user_id) select ${groupId}, id from users where username = ${bia.username}`;
     await sql.end();
+
+    // Ana abre "Convidar", muda a configuração do link e copia o novo.
+    await anaPage.getByRole("button", { name: "Convidar" }).click();
+    const invite = anaPage.getByRole("dialog", { name: `Convidar amigos para Galera ${suffix}` });
+    const linkInput = invite.getByLabel("Envie este link de convite para a galera");
+    await expect(linkInput).toHaveValue(/\/boramarcar\/convite\/[A-Za-z0-9]{8}$/);
+    await expect(invite.getByText("Seu link de convite expira em 7 dias.")).toBeVisible();
+    const firstLink = await linkInput.inputValue();
+    await invite.getByRole("button", { name: "Editar link de convite." }).click();
+    await invite.getByLabel("Expira após").selectOption({ label: "1 dia" });
+    await invite.getByLabel("Número máximo de usos").selectOption({ label: "10 usos" });
+    await invite.getByRole("button", { name: "Gerar um novo link" }).click();
+    await expect(invite.getByText("Seu link de convite expira em 1 dia e vale para 10 usos.")).toBeVisible();
+    const inviteLink = await linkInput.inputValue();
+    expect(inviteLink).not.toBe(firstLink);
+    await invite.getByRole("button", { name: "Fechar" }).click();
+
+    // A Bia abre o link sem estar logada: entra na conta e o modal aparece sem abrir o link de novo.
+    const guest = await newPage(browser);
+    await guest.goto(inviteLink);
+    await expect(guest).toHaveURL(/\/entrar$/);
+    await expect(guest.getByText(`Você foi convidado para o grupo Galera ${suffix}`)).toBeVisible();
+    await login(guest, bia.username, bia.password);
+    const join = guest.getByRole("dialog", { name: "Entrar no grupo?" });
+    await expect(join.getByText(`Galera ${suffix}`)).toBeVisible();
+    await join.getByRole("button", { name: "Entrar no grupo" }).click();
+    await expect(guest.getByRole("heading", { name: `Galera ${suffix}` })).toBeVisible();
+    await guest.context().close();
+
     await anaPage.reload();
     await expect(anaPage.getByRole("region", { name: "Membros" }).getByRole("listitem").filter({ hasText: bia.name })).toBeVisible();
+
+    // Nas configurações, o convite mostra 1 de 10 usos.
+    await anaPage.getByRole("link", { name: "Configurações do grupo" }).click();
+    await anaPage.getByRole("tab", { name: "Convites" }).click();
+    await expect(anaPage.getByRole("listitem").filter({ hasText: inviteLink.slice(-8) })).toContainText("1/10 usos");
   });
 
   await test.step("login errado mostra o erro sem apagar os campos", async () => {

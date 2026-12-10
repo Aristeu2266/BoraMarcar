@@ -6,6 +6,7 @@ import {
   foreignKey,
   date,
   index,
+  integer,
   pgEnum,
   pgTable,
   primaryKey,
@@ -42,6 +43,8 @@ export const notificationType = pgEnum("notification_type", [
 export const groupPolicy = pgEnum("group_policy", ["anyone", "selected", "owner"]);
 // Quem vê um grupo ou rolê. Por enquanto só "group" (membros); "public" virá com grupos e rolês públicos.
 export const visibility = pgEnum("visibility", ["group"]);
+/** Permissões que o dono dá a membros escolhidos quando a política é "selected" (docs/adr/029). */
+export const groupPermission = pgEnum("group_permission", ["create_event", "create_invite"]);
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -127,6 +130,73 @@ export const groupMembers = pgTable(
     visibleInCalendar: boolean("visible_in_calendar").notNull().default(true),
   },
   (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index("group_members_user_id_idx").on(t.userId)],
+);
+
+/** Membros escolhidos pelo dono para "Quem pode criar um rolê/convite: apenas selecionados". */
+export const groupPermissionGrants = pgTable(
+  "group_permission_grants",
+  {
+    groupId: uuid("group_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    permission: groupPermission("permission").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.userId, t.permission] }),
+    // Sair do grupo leva a permissão junto.
+    foreignKey({
+      name: "group_permission_grants_membership_fk",
+      columns: [t.groupId, t.userId],
+      foreignColumns: [groupMembers.groupId, groupMembers.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** Pessoas bloqueadas num grupo: não entram por nenhum convite até o dono desbloquear (docs/adr/029). */
+export const groupBans = pgTable(
+  "group_bans",
+  {
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    bannedBy: uuid("banned_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.groupId, t.userId] })],
+);
+
+/**
+ * Links de convite (docs/adr/029). O código é o que vai na URL /convite/<código>. max_age_seconds guarda a
+ * opção escolhida em "Expira após" (null = nunca), para reaproveitar o link quando a configuração não muda.
+ */
+export const groupInviteLinks = pgTable(
+  "group_invite_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    // null = ilimitado
+    maxUses: integer("max_uses"),
+    uses: integer("uses").notNull().default(0),
+    maxAgeSeconds: integer("max_age_seconds"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("group_invite_links_code_key").on(t.code),
+    index("group_invite_links_group_id_idx").on(t.groupId),
+    check("group_invite_links_uses_check", sql`${t.uses} >= 0 and (${t.maxUses} is null or ${t.uses} <= ${t.maxUses})`),
+  ],
 );
 
 export const availabilities = pgTable(

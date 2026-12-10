@@ -1,4 +1,5 @@
 import "server-only";
+import type { InviteLink } from "@/domain/invites";
 import type { GroupDetail, GroupSummary } from "@/domain/groups";
 import type { EventDetail, EventSummary } from "@/domain/queries";
 
@@ -15,6 +16,7 @@ export function apiGroup(g: GroupSummary) {
     membros: g.memberCount,
     souDono: g.viewerIsOwner,
     possoCriarRole: g.viewerCanCreateEvent,
+    possoConvidar: g.viewerCanInvite,
     visivelNoCalendario: g.visibleInCalendar,
   };
 }
@@ -24,7 +26,7 @@ export function apiGroupDetail(g: GroupDetail) {
     ...apiGroup(g),
     quemCriaRole: g.createEventPolicy,
     quemCriaConvite: g.createInvitePolicy,
-    listaDeMembros: g.members.map((m) => ({ ...person(m), usuario: m.username, entrouEm: m.joinedAt.toISOString(), dono: m.isOwner })),
+    listaDeMembros: g.members.map((m) => ({ ...person(m), usuario: m.username, entrouEm: m.joinedAt.toISOString(), dono: m.isOwner, permissoes: m.grants })),
   };
 }
 
@@ -56,5 +58,19 @@ export function apiEventDetail(e: EventDetail) {
     presentes: e.attendees.map((a) => ({ ...person(a), chegouEm: a.joinedAt.toISOString() })),
     euVou: e.viewerIsAttending,
     souCriador: e.viewerIsCreator,
+  };
+}
+
+export function apiInviteLink(l: InviteLink) {
+  return {
+    id: l.id,
+    codigo: l.code,
+    grupoId: l.groupId,
+    criadoPor: person(l.createdBy),
+    usos: l.uses,
+    maxUsos: l.maxUses,
+    expiraApos: l.expiry,
+    expiraEm: l.expiresAt?.toISOString() ?? null,
+    criadoEm: l.createdAt.toISOString(),
   };
 }

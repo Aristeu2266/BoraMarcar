@@ -52,3 +52,22 @@ describe("calendário", () => {
     expect(formatTime("08:30")).toBe("8h30");
   });
 });
+
+describe("tempo restante dos convites", () => {
+  it("em palavras, arredondando para cima", async () => {
+    const { formatRemaining } = await import("./time");
+    expect(formatRemaining(7 * 86_400_000)).toBe("7 dias");
+    expect(formatRemaining(86_400_000 - 1)).toBe("1 dia");
+    expect(formatRemaining(5 * 3_600_000 - 60_000)).toBe("5 horas");
+    expect(formatRemaining(30 * 60_000)).toBe("30 minutos");
+    expect(formatRemaining(10)).toBe("1 minuto");
+  });
+
+  it("contagem regressiva", async () => {
+    const { formatCountdown } = await import("./time");
+    expect(formatCountdown(((6 * 24 + 23) * 60 + 59) * 60_000)).toBe("6d 23h 59min");
+    expect(formatCountdown((4 * 60 + 5) * 60_000)).toBe("4h 05min");
+    expect(formatCountdown(12 * 60_000 + 9_000)).toBe("12:09");
+    expect(formatCountdown(-5)).toBe("00:00");
+  });
+});
