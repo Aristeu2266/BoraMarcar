@@ -301,8 +301,7 @@ paths:
                 properties:
                   grupo: { $ref: "#/components/schemas/GrupoDetalhado" }
         "403": { $ref: "#/components/responses/Erro", description: "`not_owner`" }
-        "404": { $ref: "#/components/responses/Erro" }
-        "404": { $ref: "#/components/responses/Erro", description: "`not_member` (escolhido que não é membro)" }
+        "404": { $ref: "#/components/responses/Erro", description: "`group_not_found`, `not_member` (escolhido que não é membro)" }
         "409": { $ref: "#/components/responses/Erro", description: "`group_name_taken`" }
         "422": { $ref: "#/components/responses/Erro", description: "`invalid`" }
 
@@ -902,6 +901,204 @@ paths:
                 properties:
                   role: { $ref: "#/components/schemas/Role" }
         "404": { $ref: "#/components/responses/Erro", description: "`event_not_found`" }
+    patch:
+      operationId: editarRole
+      summary: Edita o rolê (só o criador)
+      description: |
+        Nome e descrição mudam sempre. Data, horário e local mudam direto só enquanto o criador é o único
+        presente; com mais gente, 409 `needs_vote` (abra uma proposta). Campos ausentes ficam como estão.
+      tags: [Rolês]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string }
+                descricao: { type: string }
+                data: { type: string, format: date }
+                horario: { type: string, example: "20:00" }
+                local: { type: string }
+      responses:
+        "200":
+          description: Rolê atualizado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [role]
+                properties:
+                  role: { $ref: "#/components/schemas/Role" }
+        "403": { $ref: "#/components/responses/Erro", description: "`not_creator`" }
+        "404": { $ref: "#/components/responses/Erro", description: "`event_not_found`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`needs_vote`, `event_started`" }
+        "422": { $ref: "#/components/responses/Erro", description: "`invalid`, `same_value`, `in_the_past`" }
+
+  /roles/{id}/propostas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: proporMudanca
+      summary: Propõe mudar horário, local ou data
+      description: |
+        Só quem vai, e com mais alguém presente (sozinho, o criador usa `PATCH /roles/{id}`). Quem propõe já
+        vota a favor. Uma proposta aberta igual recebe o voto em vez de abrir outra (200, `juntou: true`).
+        Horário: decide a maioria dos presentes. Local e data: decide o criador.
+      tags: [Propostas]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [campo]
+              properties:
+                campo: { type: string, enum: [horario, local, data] }
+                valor: { type: string, description: "Novo horário (HH:MM) ou novo local; não usado em data" }
+                data: { type: string, format: date, description: "Só em campo=data" }
+                horario: { type: string, description: "Opcional, só em campo=data: novo horário junto" }
+      responses:
+        "200":
+          description: Juntou a uma proposta aberta igual
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropostaCriada" }
+        "201":
+          description: Proposta aberta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropostaCriada" }
+        "404": { $ref: "#/components/responses/Erro", description: "`event_not_found`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`event_started`, `not_attendee`, `sole_attendee`" }
+        "422": { $ref: "#/components/responses/Erro", description: "`invalid`, `same_value`, `in_the_past`" }
+
+  /propostas/{id}/voto:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: votarProposta
+      summary: Vota numa proposta de horário (só quem vai)
+      tags: [Propostas]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [voto]
+              properties:
+                voto: { type: string, enum: [a_favor, contra] }
+      responses:
+        "204": { description: Voto registrado (pode fechar a proposta) }
+        "404": { $ref: "#/components/responses/Erro", description: "`proposal_not_found`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`proposal_closed`, `not_attendee`" }
+        "422": { $ref: "#/components/responses/Erro", description: "`invalid`, `wrong_field`" }
+    delete:
+      operationId: tirarVoto
+      summary: Tira o voto
+      tags: [Propostas]
+      responses:
+        "204": { description: Voto retirado }
+        "404": { $ref: "#/components/responses/Erro" }
+        "409": { $ref: "#/components/responses/Erro", description: "`proposal_closed`" }
+
+  /propostas/{id}/apoio:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: apoiarProposta
+      summary: Apoia uma proposta de local ou data (quem decide é o criador)
+      tags: [Propostas]
+      responses:
+        "204": { description: Apoio registrado }
+        "404": { $ref: "#/components/responses/Erro", description: "`proposal_not_found`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`proposal_closed`, `not_attendee`" }
+        "422": { $ref: "#/components/responses/Erro", description: "`wrong_field` (proposta de horário usa voto)" }
+    delete:
+      operationId: tirarApoio
+      summary: Tira o apoio
+      tags: [Propostas]
+      responses:
+        "204": { description: Apoio retirado }
+        "404": { $ref: "#/components/responses/Erro" }
+        "409": { $ref: "#/components/responses/Erro", description: "`proposal_closed`" }
+
+  /propostas/{id}/aceitar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: aceitarProposta
+      summary: O criador aceita uma proposta de local ou data
+      description: Aceitar uma data fecha as outras propostas de data e de horário abertas.
+      tags: [Propostas]
+      responses:
+        "204": { description: Aceita e aplicada ao rolê }
+        "403": { $ref: "#/components/responses/Erro", description: "`not_creator`" }
+        "404": { $ref: "#/components/responses/Erro", description: "`proposal_not_found`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`proposal_closed`" }
+        "422": { $ref: "#/components/responses/Erro", description: "`wrong_field`" }
+
+  /propostas/{id}/recusar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: recusarProposta
+      summary: O criador recusa uma proposta de local ou data
+      tags: [Propostas]
+      responses:
+        "204": { description: Recusada }
+        "403": { $ref: "#/components/responses/Erro", description: "`not_creator`" }
+        "404": { $ref: "#/components/responses/Erro", description: "`proposal_not_found`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`proposal_closed`" }
+        "422": { $ref: "#/components/responses/Erro", description: "`wrong_field`" }
+
+  /roles/{id}/mensagens:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: lerChat
+      summary: O chat do rolê, em ordem cronológica (até 200 por vez)
+      description: Com `depois`, só as mensagens com id maior; o app chama de novo quando o SSE avisar "chat".
+      tags: [Chat]
+      parameters:
+        - { name: depois, in: query, required: false, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Mensagens
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mensagens]
+                properties:
+                  mensagens: { type: array, items: { $ref: "#/components/schemas/Mensagem" } }
+        "404": { $ref: "#/components/responses/Erro", description: "`event_not_found`" }
+    post:
+      operationId: escreverNoChat
+      summary: Escreve no chat (qualquer membro do grupo, mesmo em rolê passado)
+      tags: [Chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto]
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        "201":
+          description: Mensagem enviada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mensagem]
+                properties:
+                  mensagem: { $ref: "#/components/schemas/Mensagem" }
+        "404": { $ref: "#/components/responses/Erro", description: "`event_not_found`" }
+        "422": { $ref: "#/components/responses/Erro", description: "`invalid`" }
 
   /roles/{id}/presenca:
     parameters:
@@ -1280,6 +1477,40 @@ components:
                   chegouEm: { type: string, format: date-time }
         euVou: { type: boolean }
         souCriador: { type: boolean }
+        propostasAbertas: { type: array, items: { $ref: "#/components/schemas/Proposta" } }
+        propostasFechadas: { type: array, items: { $ref: "#/components/schemas/Proposta" }, description: "As mais recentes primeiro" }
+
+    Proposta:
+      type: object
+      required: [id, campo, valor, novoHorario, situacao, propostaPor, criadaEm, resolvidaEm, aFavor, contra, meuVoto]
+      properties:
+        id: { type: string, format: uuid }
+        campo: { type: string, enum: [horario, local, data] }
+        valor: { type: string, description: "Horário (HH:MM), local ou data (AAAA-MM-DD)" }
+        novoHorario: { type: [string, "null"], description: "Só em data: horário proposto junto" }
+        situacao: { type: string, enum: [aberta, aceita, recusada, expirada] }
+        propostaPor: { $ref: "#/components/schemas/Pessoa" }
+        criadaEm: { type: string, format: date-time }
+        resolvidaEm: { type: [string, "null"], format: date-time }
+        aFavor: { type: array, items: { $ref: "#/components/schemas/Pessoa" }, description: "Votos a favor ou apoios" }
+        contra: { type: array, items: { $ref: "#/components/schemas/Pessoa" }, description: "Só em horário" }
+        meuVoto: { type: [string, "null"], enum: [a_favor, contra, null] }
+
+    PropostaCriada:
+      type: object
+      required: [proposta, juntou]
+      properties:
+        proposta: { $ref: "#/components/schemas/Proposta" }
+        juntou: { type: boolean, description: "true: havia uma proposta aberta igual, e o voto foi para ela" }
+
+    Mensagem:
+      type: object
+      required: [id, texto, enviadaEm, autor]
+      properties:
+        id: { type: integer }
+        texto: { type: string }
+        enviadaEm: { type: string, format: date-time }
+        autor: { $ref: "#/components/schemas/Pessoa" }
 
     VisivelPara:
       description: '"todos" (padrão; inclui grupos em que eu entrar depois) ou a lista de grupos'
