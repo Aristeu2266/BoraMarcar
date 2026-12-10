@@ -47,6 +47,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   in_the_past: 422,
   not_attendee: 409,
   confirm_delete_required: 409,
+  visible_to_required: 422,
 };
 
 export function apiError(status: number, code: string, message: string) {

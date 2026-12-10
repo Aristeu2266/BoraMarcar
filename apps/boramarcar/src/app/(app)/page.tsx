@@ -44,7 +44,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <p className="text-sm text-muted">Toque num dia para marcar que está livre e ver quem mais pode.</p>
       </div>
 
-      <GroupSidebar groups={groups.map((g) => ({ id: g.id, name: g.name, memberCount: g.memberCount }))} creation={creation} />
+      <GroupSidebar
+        groups={groups.map((g) => ({ id: g.id, name: g.name, memberCount: g.memberCount, visibleInCalendar: g.visibleInCalendar }))}
+        creation={creation}
+      />
 
       <div className="space-y-6">
         {groups.length === 0 && (
@@ -70,6 +73,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           availability={availability}
           events={events}
           memberCount={memberCount}
+          groups={groups.map((g) => ({ id: g.id, name: g.name, visible: g.visibleInCalendar }))}
         />
       </div>
 

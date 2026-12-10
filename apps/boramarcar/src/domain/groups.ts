@@ -135,6 +135,8 @@ export interface GroupSummary {
   memberCount: number;
   viewerIsOwner: boolean;
   viewerCanCreateEvent: boolean;
+  /** Ligado no meu calendário (docs/adr/028). */
+  visibleInCalendar: boolean;
 }
 
 /** Meus grupos, na ordem em que entrei. */
@@ -147,6 +149,7 @@ export async function myGroups(db: DbOrTx, userId: string): Promise<GroupSummary
       description: groups.description,
       ownerId: groups.ownerId,
       createEventPolicy: groups.createEventPolicy,
+      visibleInCalendar: groupMembers.visibleInCalendar,
       memberCount,
     })
     .from(groupMembers)
@@ -161,6 +164,7 @@ export async function myGroups(db: DbOrTx, userId: string): Promise<GroupSummary
     memberCount: g.memberCount,
     viewerIsOwner: g.ownerId === userId,
     viewerCanCreateEvent: canCreateEvent(g, userId),
+    visibleInCalendar: g.visibleInCalendar,
   }));
 }
 
@@ -189,9 +193,23 @@ export interface GroupDetail extends GroupSummary {
 }
 
 /** Tela do grupo. Null se o grupo não existe ou a pessoa não é membro. */
+/** Liga ou desliga um dos meus grupos no calendário. A escolha fica no banco e vale em qualquer aparelho. */
+export async function setCalendarVisibility(db: DbOrTx, userId: string, groupId: string, visible: boolean) {
+  await assertMember(db, groupId, userId);
+  await db
+    .update(groupMembers)
+    .set({ visibleInCalendar: visible })
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)));
+}
+
 export async function groupDetail(db: DbOrTx, groupId: string, viewerId: string): Promise<GroupDetail | null> {
   if (!(await isMember(db, groupId, viewerId))) return null;
   const [group] = await db.select().from(groups).where(eq(groups.id, groupId)).limit(1);
+  const [me] = await db
+    .select({ visibleInCalendar: groupMembers.visibleInCalendar })
+    .from(groupMembers)
+    .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, viewerId)))
+    .limit(1);
   const memberRows = await db
     .select({
       id: users.id,
@@ -216,6 +234,7 @@ export async function groupDetail(db: DbOrTx, groupId: string, viewerId: string)
     memberCount: members.length,
     viewerIsOwner: group.ownerId === viewerId,
     viewerCanCreateEvent: canCreateEvent(group, viewerId),
+    visibleInCalendar: me?.visibleInCalendar ?? true,
     createEventPolicy: group.createEventPolicy,
     createInvitePolicy: group.createInvitePolicy,
     members,

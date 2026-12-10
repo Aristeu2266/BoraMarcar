@@ -295,6 +295,37 @@ paths:
         "404": { $ref: "#/components/responses/Erro" }
         "409": { $ref: "#/components/responses/Erro", description: "`group_name_taken`" }
 
+  /grupos/{id}/membros/eu:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: ligarGrupoNoCalendario
+      summary: Liga ou desliga o grupo no meu calendário
+      description: A escolha é minha, fica no banco e vale em qualquer aparelho (docs/adr/028). Grupo novo entra ligado.
+      tags: [Grupos]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [visivelNoCalendario]
+              properties:
+                visivelNoCalendario: { type: boolean }
+      responses:
+        "200":
+          description: Escolha salva
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [grupoId, visivelNoCalendario]
+                properties:
+                  grupoId: { type: string, format: uuid }
+                  visivelNoCalendario: { type: boolean }
+        "404": { $ref: "#/components/responses/Erro", description: "`group_not_found`" }
+        "422": { $ref: "#/components/responses/Erro" }
+
   /roles:
     get:
       operationId: listarRoles
@@ -397,6 +428,62 @@ paths:
                   novoCriadorId: { type: string, format: uuid }
         "404": { $ref: "#/components/responses/Erro" }
         "409": { $ref: "#/components/responses/Erro", description: "`confirm_delete_required`, `not_attendee` ou `event_started`" }
+
+  /calendario:
+    get:
+      operationId: verCalendario
+      summary: Livres e rolês de cada dia, só dos grupos ligados
+      description: |
+        Vejo a disponibilidade de alguém quando dividimos um grupo ligado no meu calendário e o dia está visível
+        para esse grupo (ou para "todos"). A minha aparece sempre. Dias sem nada ficam de fora (docs/adr/028).
+      tags: [Calendário]
+      parameters:
+        - { name: de, in: query, required: true, schema: { type: string, format: date } }
+        - { name: ate, in: query, required: true, schema: { type: string, format: date }, description: "No máximo 62 dias depois de `de`" }
+      responses:
+        "200":
+          description: Calendário
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Calendario" }
+        "422": { $ref: "#/components/responses/Erro", description: "`invalid`" }
+
+  /disponibilidade/{dia}:
+    parameters:
+      - { name: dia, in: path, required: true, schema: { type: string, format: date } }
+    put:
+      operationId: marcarLivre
+      summary: '"Estou livre" no dia (cria ou troca)'
+      tags: [Calendário]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                aPartirDas: { type: [string, "null"], pattern: "^\\d{2}:\\d{2}$", description: "null = o dia todo" }
+                visivelPara: { $ref: "#/components/schemas/VisivelPara" }
+      responses:
+        "200":
+          description: Dia marcado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, aPartirDas, visivelPara]
+                properties:
+                  data: { type: string, format: date }
+                  aPartirDas: { type: [string, "null"] }
+                  visivelPara: { $ref: "#/components/schemas/VisivelPara" }
+        "404": { $ref: "#/components/responses/Erro", description: "`group_not_found` (grupo da lista de que não faço parte)" }
+        "422": { $ref: "#/components/responses/Erro", description: "`in_the_past`, `visible_to_required` ou `invalid`" }
+    delete:
+      operationId: desmarcarLivre
+      summary: Desmarca o dia
+      tags: [Calendário]
+      responses:
+        "204": { description: Desmarcado (ou já não estava marcado) }
 
 components:
   securitySchemes:
@@ -501,7 +588,7 @@ components:
 
     Grupo:
       type: object
-      required: [id, nome, descricao, donoId, membros, souDono, possoCriarRole]
+      required: [id, nome, descricao, donoId, membros, souDono, possoCriarRole, visivelNoCalendario]
       properties:
         id: { type: string, format: uuid }
         nome: { type: string }
@@ -510,6 +597,7 @@ components:
         membros: { type: integer, description: "Quantos membros" }
         souDono: { type: boolean }
         possoCriarRole: { type: boolean }
+        visivelNoCalendario: { type: boolean, description: "Ligado no meu calendário" }
 
     GrupoDetalhado:
       allOf:
@@ -580,3 +668,52 @@ components:
                   chegouEm: { type: string, format: date-time }
         euVou: { type: boolean }
         souCriador: { type: boolean }
+
+    VisivelPara:
+      description: '"todos" (padrão; inclui grupos em que eu entrar depois) ou a lista de grupos'
+      oneOf:
+        - { type: string, enum: [todos] }
+        - { type: array, minItems: 1, items: { type: string, format: uuid } }
+
+    Calendario:
+      type: object
+      required: [de, ate, totalPessoas, dias]
+      properties:
+        de: { type: string, format: date }
+        ate: { type: string, format: date }
+        totalPessoas:
+          type: integer
+          description: Pessoas distintas nos grupos ligados, eu incluído (base da cor de cada dia)
+        dias:
+          type: array
+          items:
+            type: object
+            required: [data, livres, roles]
+            properties:
+              data: { type: string, format: date }
+              livres:
+                type: array
+                items:
+                  type: object
+                  required: [id, nome, corAvatar, aPartirDas, grupos, souEu]
+                  properties:
+                    id: { type: string, format: uuid }
+                    nome: { type: string }
+                    corAvatar: { type: string }
+                    aPartirDas: { type: [string, "null"], description: "null = o dia todo" }
+                    grupos:
+                      description: 'Grupos ligados em que vejo a pessoa. Na minha linha: "todos" ou os grupos que escolhi'
+                      oneOf:
+                        - { type: string, enum: [todos] }
+                        - { type: array, items: { type: string, format: uuid } }
+                    souEu: { type: boolean }
+              roles:
+                type: array
+                items:
+                  type: object
+                  required: [id, nome, horario, grupoId]
+                  properties:
+                    id: { type: string, format: uuid }
+                    nome: { type: string }
+                    horario: { type: string }
+                    grupoId: { type: string, format: uuid }

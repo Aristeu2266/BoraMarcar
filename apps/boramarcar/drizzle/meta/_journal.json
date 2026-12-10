@@ -36,6 +36,13 @@
       "when": 1796857393333,
       "tag": "0004_grupos",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796865273880,
+      "tag": "0005_calendario_por_grupo",
+      "breakpoints": true
     }
   ]
 }
