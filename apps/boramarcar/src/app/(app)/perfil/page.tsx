@@ -10,6 +10,7 @@ import { requireMember } from "@/lib/auth/current";
 import { googleClientId } from "@/lib/auth/google";
 import { THEME_COOKIE, parseTheme } from "@/lib/theme";
 import { GoogleLink } from "./google-link";
+import { PrivacyToggle } from "./privacy-toggle";
 import { ProfileForm } from "./profile-form";
 
 export const metadata: Metadata = { title: "Perfil" };
@@ -34,6 +35,10 @@ export default async function ProfilePage() {
           <p className="text-sm text-muted">Fica salvo só neste navegador.</p>
         </div>
         <ThemePicker initial={theme} />
+      </section>
+      <section className="card space-y-3">
+        <h2 className="font-bold">Privacidade</h2>
+        <PrivacyToggle initial={account.allowNonFriendInvites} />
       </section>
       {(account.hasGoogle || clientId) && (
         <section className="card space-y-3">

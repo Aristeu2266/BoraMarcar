@@ -5,7 +5,7 @@ import { hasStarted, localNow } from "@/lib/time";
 import { fail } from "./errors";
 import { leaveEvent } from "./events";
 import { assertMember, lockGroup } from "./groups";
-import { isUuid } from "./shared";
+import { isUuid, notify } from "./shared";
 
 /*
  * Sair, remover e bloquear (docs/adr/029). Sair ou ser removido é como desmarcar presença nos rolês
@@ -69,6 +69,7 @@ export async function removeMember(db: Db, ownerId: string, groupId: string, tar
   const member = await db.transaction((tx) => ownerActsOn(tx, ownerId, groupId, targetId));
   if (!member) fail("not_member", "Essa pessoa não está no grupo.");
   await dropMembership(db, groupId, targetId, now);
+  await notify(db, [targetId], "removed_from_group", { groupId, actorId: ownerId, at: now });
 }
 
 /** Bloqueia (e remove, se ainda estiver no grupo). Bloquear de novo não muda nada. */
@@ -80,7 +81,10 @@ export async function banMember(db: Db, ownerId: string, groupId: string, target
     await tx.insert(groupBans).values({ groupId, userId: targetId, bannedBy: ownerId, createdAt: now }).onConflictDoNothing();
     return isMemberNow;
   });
-  if (member) await dropMembership(db, groupId, targetId, now);
+  if (member) {
+    await dropMembership(db, groupId, targetId, now);
+    await notify(db, [targetId], "removed_from_group", { groupId, actorId: ownerId, at: now });
+  }
 }
 
 export async function unbanMember(db: Db, ownerId: string, groupId: string, targetId: string) {

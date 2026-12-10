@@ -4,7 +4,7 @@ import postgres from "postgres";
 /*
  * Fluxo principal de ponta a ponta, como os amigos vão usar:
  * cadastro (sem aprovação) → grupo → calendário → rolê → presença →
- * proposta de horário com votação → aviso → chat. O login errado não apaga os campos.
+ * amizade e convite pelo sino → proposta de horário com votação → sino → chat. O login errado não apaga os campos.
  */
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "adminlocal123";
@@ -35,9 +35,10 @@ async function login(page: Page, username: string, password: string) {
   await page.getByRole("button", { name: "Entrar" }).click();
 }
 
-async function dismissNotices(page: Page) {
-  const ok = page.getByRole("button", { name: "Ok, entendi" });
-  if (await ok.isVisible().catch(() => false)) await ok.click();
+/** Abre o sino e devolve o painel. */
+async function openBell(page: Page) {
+  await page.getByRole("button", { name: /^Notificações/ }).click();
+  return page.getByRole("dialog", { name: "Notificações" });
 }
 
 /** Uma data daqui a 10 dias, no formato do input (YYYY-MM-DD). */
@@ -63,7 +64,6 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await sql`update users set google_sub = ${`e2e-${suffix}`}, google_email = ${`${ana.username}@example.com`} where username = ${ana.username}`;
 
     await anaPage.goto("");
-    await dismissNotices(anaPage);
     await expect(anaPage.getByRole("heading", { name: "Comece por um grupo" })).toBeVisible();
     await anaPage.getByRole("button", { name: "+ Novo grupo" }).click();
     const modal = anaPage.getByRole("dialog", { name: "Novo grupo" });
@@ -78,7 +78,7 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     // Ana abre "Convidar", muda a configuração do link e copia o novo.
     await anaPage.getByRole("button", { name: "Convidar" }).click();
     const invite = anaPage.getByRole("dialog", { name: `Convidar amigos para Galera ${suffix}` });
-    const linkInput = invite.getByLabel("Envie este link de convite para a galera");
+    const linkInput = invite.getByLabel("Ou envie um link de convite");
     await expect(linkInput).toHaveValue(/\/boramarcar\/convite\/[A-Za-z0-9]{8}$/);
     await expect(invite.getByText("Seu link de convite expira em 7 dias.")).toBeVisible();
     const firstLink = await linkInput.inputValue();
@@ -112,6 +112,42 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await expect(anaPage.getByRole("listitem").filter({ hasText: inviteLink.slice(-8) })).toContainText("1/10 usos");
   });
 
+  await test.step("Bia adiciona a Ana como amiga; a Ana aceita no sino e convida a Bia de novo pelo app", async () => {
+    await biaPage.goto("amigos");
+    await biaPage.getByLabel("Buscar pelo nome de usuário").fill(ana.username);
+    await biaPage.getByRole("listitem").filter({ hasText: ana.name }).getByRole("button", { name: "Adicionar amigo" }).click();
+    await expect(biaPage.getByRole("listitem").filter({ hasText: ana.name }).getByText("Pedido enviado")).toBeVisible();
+
+    // O número do sino da Ana sobe sem recarregar.
+    await expect(anaPage.getByRole("button", { name: "Notificações: 1 não lida" })).toBeVisible();
+    const bell = await openBell(anaPage);
+    const request = bell.getByRole("listitem").filter({ hasText: `${bia.name} quer ser seu amigo.` });
+    await request.getByRole("button", { name: "Aceitar" }).click();
+    await expect(request).toContainText("Você aceitou");
+    await bell.getByRole("button", { name: "Fechar" }).click();
+    await expect(anaPage.getByRole("button", { name: "Notificações", exact: true })).toBeVisible();
+
+    // A Bia sai do grupo e a Ana a chama de volta pelo "Convidar", onde ela aparece como amiga.
+    const sql = postgres(process.env.DATABASE_URL ?? "postgres://rolezeiros:rolezeiros@localhost:5432/rolezeiros", { max: 1 });
+    await sql`delete from group_members where user_id = (select id from users where username = ${bia.username})`;
+    await sql.end();
+    await anaPage.goto("");
+    await anaPage.locator("summary", { hasText: "Meus grupos" }).click();
+    await anaPage.getByRole("link", { name: `Galera ${suffix}` }).first().click();
+    await anaPage.getByRole("button", { name: "Convidar" }).click();
+    const invite = anaPage.getByRole("dialog", { name: `Convidar amigos para Galera ${suffix}` });
+    const row = invite.getByRole("list", { name: "Pessoas para convidar" }).getByRole("listitem").filter({ hasText: bia.name });
+    await row.getByRole("button", { name: "Convidar" }).click();
+    await expect(row.getByRole("button", { name: "Convidado" })).toBeDisabled();
+    await invite.getByRole("button", { name: "Fechar" }).click();
+
+    await biaPage.goto("");
+    const biaBell = await openBell(biaPage);
+    const groupInvite = biaBell.getByRole("listitem").filter({ hasText: `${ana.name} te convidou para o grupo Galera ${suffix}.` });
+    await groupInvite.getByRole("button", { name: "Aceitar" }).click();
+    await expect(biaPage.getByRole("heading", { name: `Galera ${suffix}` })).toBeVisible();
+  });
+
   await test.step("login errado mostra o erro sem apagar os campos", async () => {
     await login(adminPage, "admin", "senha-errada");
     await expect(adminPage.getByRole("alert")).toBeVisible();
@@ -123,7 +159,6 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
 
   await test.step("Ana marca que está livre e cria um rolê", async () => {
     await anaPage.goto("");
-    await dismissNotices(anaPage);
 
     // Marca hoje como livre pelo modal do dia e segue para "Marcar rolê" num dia futuro.
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
@@ -160,7 +195,6 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
   await test.step("tema abre escuro e muda no perfil", async () => {
     await expect(anaPage.locator("html")).toHaveAttribute("data-theme", "dark");
     await anaPage.goto("perfil");
-    await dismissNotices(anaPage);
     await anaPage.getByRole("radio", { name: /Claro/ }).click();
     await expect(anaPage.locator("html")).toHaveAttribute("data-theme", "light");
     await anaPage.goto(eventUrl);
@@ -170,7 +204,6 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
   await test.step("Bia desliga o grupo no calendário e a Ana some do dia", async () => {
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
     await biaPage.goto("");
-    await dismissNotices(biaPage);
     const day = biaPage.locator(`[data-day="${today}"]`);
     await day.click();
     await expect(biaPage.getByRole("dialog").getByRole("listitem").filter({ hasText: ana.name })).toBeVisible();
@@ -193,7 +226,6 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
 
   await test.step("Bia vê o rolê na home, entra e propõe outro horário", async () => {
     await biaPage.goto("");
-    await dismissNotices(biaPage);
     await biaPage.getByRole("link", { name: new RegExp(`Churras ${suffix}`) }).first().click();
     await biaPage.getByRole("button", { name: /Eu vou/ }).click();
     await expect(biaPage.getByText("2 confirmados")).toBeVisible();
@@ -209,10 +241,12 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await expect(biaPage.getByText("Precisa de 2 de 2 para decidir.")).toBeVisible();
   });
 
-  await test.step("Ana recebe o aviso na hora, vota a favor e o horário muda", async () => {
-    // Sem recarregar: o pop-up abre e a proposta aparece na tela do rolê.
-    await expect(anaPage.getByText(/propôs mudar o horário para 20h/)).toBeVisible();
-    await anaPage.getByRole("button", { name: "Ok, entendi" }).click();
+  await test.step("Ana recebe a notificação na hora, vota a favor e o horário muda", async () => {
+    // Sem recarregar: o sino conta a proposta e ela aparece na tela do rolê.
+    await expect(anaPage.getByRole("button", { name: /Notificações: \d+ não lidas?/ })).toBeVisible();
+    const bell = await openBell(anaPage);
+    await expect(bell.getByText(/propôs mudar o horário para 20h/)).toBeVisible();
+    await bell.getByRole("button", { name: "Fechar" }).click();
     await expect(anaPage.getByText("Chegar às 20h")).toBeVisible();
     await anaPage.getByRole("button", { name: /A favor/ }).click();
     await expect(anaPage.getByText("Chegada às 20h")).toBeVisible();
@@ -220,9 +254,8 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
   });
 
   await test.step("chat entre as duas", async () => {
-    // O aviso de "mudança aprovada" abre na hora para a Ana também.
-    await expect(anaPage.getByText(/Mudança aprovada/)).toBeVisible();
-    await anaPage.getByRole("button", { name: "Ok, entendi" }).click();
+    // A notificação de "mudança aprovada" chega na hora para a Ana também.
+    await expect(anaPage.getByRole("button", { name: /Notificações: \d+ não lidas?/ })).toBeVisible();
     await anaPage.getByLabel("Mensagem").fill("Fechado, 20h então!");
     await anaPage.getByRole("button", { name: "Enviar" }).click();
     // Chega na hora para a Bia, que está com a tela aberta (a consulta de garantia é de 30 s).
@@ -232,8 +265,9 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
   await test.step("criador sai e a coroa passa para a Bia", async () => {
     await anaPage.getByRole("button", { name: "Desmarcar presença" }).click();
     await expect(anaPage.getByText("1 confirmado")).toBeVisible();
-    await biaPage.reload();
-    await expect(biaPage.getByText(/Agora você é quem manda/)).toBeVisible();
+    const bell = await openBell(biaPage);
+    await expect(bell.getByText(/Agora você é quem manda/)).toBeVisible();
+    await bell.getByRole("button", { name: "Fechar" }).click();
   });
 
   await test.step("admin desativa e apaga a Ana; a mensagem dela vira Ex-membro", async () => {
@@ -245,7 +279,6 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await expect(row()).toHaveCount(0);
 
     await biaPage.reload();
-    await dismissNotices(biaPage);
     const message = biaPage.getByRole("region", { name: "Chat do rolê" }).locator("div.rounded-2xl").filter({ hasText: "Fechado, 20h então!" });
     await expect(message).toContainText("Ex-membro");
     await expect(message).not.toContainText(ana.name);
@@ -255,7 +288,7 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
 test("rotas do app exigem login", async ({ page }) => {
   await page.goto("roles/novo");
   await expect(page).toHaveURL(/entrar/);
-  const res = await page.request.get("api/avisos");
+  const res = await page.request.get("api/v1/notificacoes");
   expect(res.status()).toBe(401);
 });
 

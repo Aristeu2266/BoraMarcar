@@ -34,3 +34,4 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [027](027-wipe-na-migracao-dos-grupos.md) | Apagar o banco na migração dos grupos | aceita |
 | [028](028-calendario-com-varios-grupos.md) | Calendário com vários grupos e "Visível para" na disponibilidade | aceita |
 | [029](029-convites-por-link-e-bloqueio.md) | Convites por link, permissões por membro e bloqueio por grupo | aceita |
+| [030](030-amizades-sino-e-convite-pelo-app.md) | Amizades, sino de notificações e convite para grupo pelo app | aceita |

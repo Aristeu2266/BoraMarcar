@@ -37,7 +37,14 @@ export const notificationType = pgEnum("notification_type", [
   "proposal_rejected",
   "proposal_expired",
   "creator_transferred",
+  // Sino (docs/adr/030)
+  "event_created",
+  "group_invite",
+  "friend_request",
+  "friend_accepted",
+  "removed_from_group",
 ]);
+export const requestStatus = pgEnum("request_status", ["pending", "accepted", "declined", "cancelled"]);
 
 // Quem pode criar rolê ou convite num grupo (docs/adr/026): qualquer membro, membros escolhidos ou só o dono.
 export const groupPolicy = pgEnum("group_policy", ["anyone", "selected", "owner"]);
@@ -63,6 +70,8 @@ export const users = pgTable(
     avatarColor: text("avatar_color").notNull(),
     status: userStatus("status").notNull().default("approved"),
     role: userRole("role").notNull().default("member"),
+    // "Permitir que não amigos te convidem para um grupo" (docs/adr/030).
+    allowNonFriendInvites: boolean("allow_non_friend_invites").notNull().default(true),
     createdAt: createdAt(),
   },
   (t) => [
@@ -342,6 +351,75 @@ export const comments = pgTable(
   (t) => [index("comments_event_id_idx").on(t.eventId, t.id)],
 );
 
+/** Amizade aceita, guardada uma vez por par (user_a_id < user_b_id). */
+export const friendships = pgTable(
+  "friendships",
+  {
+    userAId: uuid("user_a_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    userBId: uuid("user_b_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userAId, t.userBId] }),
+    index("friendships_user_b_id_idx").on(t.userBId),
+    check("friendships_ordered", sql`${t.userAId} < ${t.userBId}`),
+  ],
+);
+
+export const friendRequests = pgTable(
+  "friend_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fromUserId: uuid("from_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    toUserId: uuid("to_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: requestStatus("status").notNull().default("pending"),
+    createdAt: createdAt(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+  },
+  (t) => [
+    // Um pedido aberto por par, em qualquer direção.
+    uniqueIndex("friend_requests_open_pair_key")
+      .on(sql`least(${t.fromUserId}, ${t.toUserId})`, sql`greatest(${t.fromUserId}, ${t.toUserId})`)
+      .where(sql`${t.status} = 'pending'`),
+    index("friend_requests_to_user_id_idx").on(t.toUserId),
+    check("friend_requests_not_self", sql`${t.fromUserId} <> ${t.toUserId}`),
+  ],
+);
+
+/** Convite para grupo dentro do app: a pessoa aceita ou recusa no sino. Vale 7 dias. */
+export const groupInvites = pgTable(
+  "group_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    fromUserId: uuid("from_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    toUserId: uuid("to_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: requestStatus("status").notNull().default("pending"),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+  },
+  (t) => [
+    // Um convite aberto por pessoa e grupo.
+    uniqueIndex("group_invites_open_key").on(t.groupId, t.toUserId).where(sql`${t.status} = 'pending'`),
+    index("group_invites_to_user_id_idx").on(t.toUserId),
+  ],
+);
+
 export const notifications = pgTable(
   "notifications",
   {
@@ -352,6 +430,11 @@ export const notifications = pgTable(
     type: notificationType("type").notNull(),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "cascade" }),
     proposalId: uuid("proposal_id").references(() => proposals.id, { onDelete: "cascade" }),
+    groupId: uuid("group_id").references(() => groups.id, { onDelete: "cascade" }),
+    // Quem fez a ação (convidou, pediu amizade, aceitou).
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "cascade" }),
+    groupInviteId: uuid("group_invite_id").references(() => groupInvites.id, { onDelete: "cascade" }),
+    friendRequestId: uuid("friend_request_id").references(() => friendRequests.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
     seenAt: timestamp("seen_at", { withTimezone: true }),
   },

@@ -2,12 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { dismissInviteAction, joinByInviteAction } from "@/app/actions/invites";
 import { FormError } from "@/components/form-status";
 import { GroupIcon } from "@/components/group-icon";
 import { Modal } from "@/components/modal";
-import { setModalHold } from "@/lib/modal-hold";
 
 export type InvitePreviewView =
   | { code: string; state: "ok" | "member"; group: { id: string; name: string; description: string; memberCount: number } }
@@ -20,12 +19,6 @@ export function InviteJoinModal({ invite }: { invite: InvitePreviewView }) {
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
   const [joining, setJoining] = useState(false);
-
-  // Segura o pop-up de avisos enquanto este modal está aberto.
-  useEffect(() => {
-    setModalHold(open);
-    return () => setModalHold(false);
-  }, [open]);
 
   function close() {
     setOpen(false);

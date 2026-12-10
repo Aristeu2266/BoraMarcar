@@ -3,7 +3,7 @@ import { availabilityBetween, clearAvailability, eventsBetween, setAvailability 
 import { listComments, postComment } from "@/domain/comments";
 import { DomainError } from "@/domain/errors";
 import { leaveEvent } from "@/domain/events";
-import { markNoticesSeen, unseenNotices } from "@/domain/notifications";
+import { listNotifications, markAllSeen } from "@/domain/notifications";
 import { joinEvent } from "@/domain/events";
 import { createProposal } from "@/domain/proposals";
 import { at, createEvent, db, makeUser, resetDb } from "./helpers";
@@ -67,18 +67,22 @@ describe("chat", () => {
   });
 });
 
-describe("avisos", () => {
-  it("mostra o texto e some depois do ciente", async () => {
+const unseen = async (userId: string) => (await listNotifications(db, userId, NOW)).filter((n) => !n.seen);
+
+describe("sino", () => {
+  it("mostra o texto e para de contar depois de lido", async () => {
     const [ana, bia] = [await makeUser("Ana"), await makeUser("Bia")];
     const event = await createEvent(db, ana.id, { title: "Praia", description: "", date: "2026-12-10", arrivalTime: "18:00", place: "X" }, NOW);
     await joinEvent(db, bia.id, event.id, NOW);
     await createProposal(db, bia.id, event.id, { field: "time", value: "19:30" }, NOW);
-    const notices = await unseenNotices(db, ana.id);
+    const notices = await unseen(ana.id);
     expect(notices).toHaveLength(1);
     expect(notices[0].text).toBe('Bia propôs mudar o horário para 19h30 em "Praia". Vote!');
-    await markNoticesSeen(db, bia.id, [notices[0].id]); // de outra pessoa: não faz nada
-    expect(await unseenNotices(db, ana.id)).toHaveLength(1);
-    await markNoticesSeen(db, ana.id, [notices[0].id]);
-    expect(await unseenNotices(db, ana.id)).toEqual([]);
+    expect(notices[0].href).toBe(`/roles/${event.id}`);
+    expect(await unseen(ana.id)).toHaveLength(1);
+    await markAllSeen(db, ana.id, NOW);
+    expect(await unseen(ana.id)).toEqual([]);
+    // A Bia recebeu "rolê novo" quando a Ana criou o rolê.
+    expect((await unseen(bia.id)).map((n) => n.text)).toEqual([`Ana marcou "Praia" em Teste.`]);
   });
 });

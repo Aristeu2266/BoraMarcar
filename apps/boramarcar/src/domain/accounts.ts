@@ -146,6 +146,7 @@ export async function getAccount(db: DbOrTx, userId: string) {
       googleEmail: users.googleEmail,
       googleSub: users.googleSub,
       passwordHash: users.passwordHash,
+      allowNonFriendInvites: users.allowNonFriendInvites,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -159,7 +160,14 @@ export async function getAccount(db: DbOrTx, userId: string) {
     hasGoogle: user.googleSub !== null,
     googleEmail: user.googleEmail,
     hasPassword: user.passwordHash !== null,
+    allowNonFriendInvites: user.allowNonFriendInvites,
   };
+}
+
+/** Opções de privacidade do perfil (docs/adr/030). */
+export async function updatePrivacy(db: DbOrTx, userId: string, input: { allowNonFriendInvites?: boolean }) {
+  if (input.allowNonFriendInvites === undefined) return;
+  await db.update(users).set({ allowNonFriendInvites: input.allowNonFriendInvites }).where(eq(users.id, userId));
 }
 
 export async function ensureAdmin(db: DbOrTx, password: string) {

@@ -66,12 +66,31 @@ export async function notify(
   tx: DbOrTx,
   userIds: string[],
   type: NotificationType,
-  refs: { eventId: string; proposalId?: string },
+  refs: {
+    eventId?: string;
+    proposalId?: string;
+    groupId?: string;
+    actorId?: string;
+    groupInviteId?: string;
+    friendRequestId?: string;
+    /** Quando aconteceu (padrão: agora). */
+    at?: Date;
+  },
 ) {
   const unique = [...new Set(userIds)];
   if (unique.length === 0) return;
   await tx.insert(notifications).values(
-    unique.map((userId) => ({ userId, type, eventId: refs.eventId, proposalId: refs.proposalId ?? null })),
+    unique.map((userId) => ({
+      userId,
+      type,
+      eventId: refs.eventId ?? null,
+      proposalId: refs.proposalId ?? null,
+      groupId: refs.groupId ?? null,
+      actorId: refs.actorId ?? null,
+      groupInviteId: refs.groupInviteId ?? null,
+      friendRequestId: refs.friendRequestId ?? null,
+      ...(refs.at ? { createdAt: refs.at } : {}),
+    })),
   );
   await publish(tx, { t: "notice", users: unique });
 }

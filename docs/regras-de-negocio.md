@@ -94,7 +94,25 @@ proposta aberta só conta o seu voto a favor (ou apoio) nela. Local igual ignora
 **Expiração**
 - Proposta sem decisão expira quando o rolê começa, e quem propôs recebe um aviso.
 
-## Chat e avisos
+## Amizades
+- "Adicionar amigo" (busca pelo começo do nome de usuário, 2 letras ou mais) manda um pedido, que chega no
+  sino. Aceito, vale para os dois lados. Se os dois pedirem, viram amigos na hora.
+- Quem pede pode cancelar enquanto não houver resposta. Recusar não avisa; a mesma pessoa só pede de novo
+  depois de 7 dias.
+- Qualquer um dos dois desfaz a amizade, sem aviso.
+
+## Convite para grupo pelo app
+- No "Convidar", primeiro os amigos e depois quem divide algum grupo comigo ("Fulano [Grupo]"); a busca
+  acha qualquer pessoa pelo nome de usuário. Membros e bloqueados no grupo não aparecem.
+- Não amigos só podem ser convidados se deixaram ligado, no perfil, "Permitir que não amigos te convidem para
+  um grupo" (padrão: ligado). Amigos sempre podem.
+- O convite chega no sino com Aceitar e Recusar e vale 7 dias. Um convite pendente por pessoa e grupo.
+  Entrar no grupo por um link apaga o convite.
+
+## Chat e sino
 - Cada rolê tem um chat; qualquer membro escreve, mesmo sem presença e mesmo em rolês passados.
-- Avisos dentro do site, num pop-up ao entrar: votação aberta num rolê em que você está, resultado de
-  votação, proposta expirada e coroa recebida.
+- O sino no menu mostra: rolê novo num grupo seu, votação aberta num rolê em que você está, resultado de
+  votação, proposta expirada, coroa recebida, convite para grupo, pedido de amizade, pedido aceito e remoção
+  de um grupo. O número conta o que não foi lido.
+- Abrir o sino marca tudo como lido, menos convites e pedidos sem resposta. Notificações com mais de 30
+  dias são apagadas.

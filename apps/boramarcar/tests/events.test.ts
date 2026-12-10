@@ -62,7 +62,7 @@ describe("presença", () => {
     const [row] = await db.select().from(events).where(eq(events.id, event.id));
     expect(row.creatorId).toBe(bia.id);
     const notes = await db.select().from(notifications).where(eq(notifications.userId, bia.id));
-    expect(notes.map((n) => n.type)).toEqual(["creator_transferred"]);
+    expect(notes.map((n) => n.type).filter((t) => t !== "event_created")).toEqual(["creator_transferred"]);
   });
 
   it("criador sozinho precisa confirmar, e aí o rolê é apagado", async () => {

@@ -163,6 +163,7 @@ paths:
               properties:
                 nome: { $ref: "#/components/schemas/NomeDeExibicao" }
                 corAvatar: { type: string, description: "Uma das cores da paleta do app", example: "#1d4ed8" }
+                permitirConviteDeNaoAmigos: { type: boolean, description: "Permitir que não amigos te convidem para um grupo" }
       responses:
         "200":
           description: Conta atualizada
@@ -529,6 +530,230 @@ paths:
         "404": { $ref: "#/components/responses/Erro", description: "`invite_not_found`" }
         "410": { $ref: "#/components/responses/Erro", description: "`invite_revoked`, `invite_expired` ou `invite_used_up`" }
 
+  /grupos/{id}/convidaveis:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: busca, in: query, schema: { type: string }, description: "Começo do nome de usuário (2+ letras). Sem busca: amigos e quem divide grupo comigo." }
+    get:
+      operationId: listarConvidaveis
+      summary: Quem dá para convidar pelo app
+      description: >-
+        Amigos primeiro, depois quem divide algum grupo comigo. Ficam de fora membros, bloqueados no grupo e não
+        amigos que desligaram "Permitir que não amigos te convidem para um grupo". Mesma permissão de criar convite.
+      tags: [Convites]
+      responses:
+        "200":
+          description: Pessoas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pessoas]
+                properties:
+                  pessoas:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, usuario, nome, corAvatar, amigo, grupoEmComum, convidado]
+                      properties:
+                        id: { type: string, format: uuid }
+                        usuario: { type: string }
+                        nome: { type: string }
+                        corAvatar: { type: string }
+                        amigo: { type: boolean }
+                        grupoEmComum: { type: [string, "null"], description: "Para não amigos: nome de um grupo que dividimos" }
+                        convidado: { type: boolean, description: "Já tem convite pendente para esse grupo" }
+        "403": { $ref: "#/components/responses/Erro", description: "`cannot_invite`" }
+
+  /grupos/{id}/convites:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: convidarPeloApp
+      summary: Convida alguém para o grupo (chega no sino, vale 7 dias)
+      tags: [Convites]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuarioId]
+              properties:
+                usuarioId: { type: string, format: uuid }
+      responses:
+        "201": { $ref: "#/components/responses/Convidado" }
+        "200": { $ref: "#/components/responses/Convidado", description: "Já havia um convite pendente" }
+        "403": { $ref: "#/components/responses/Erro", description: "`cannot_invite` ou `cannot_invite_user`" }
+        "404": { $ref: "#/components/responses/Erro", description: "`user_not_found`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`already_member`" }
+
+  /convites-app/{id}/aceitar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: aceitarConviteDoApp
+      summary: Aceita um convite para grupo e entra nele
+      tags: [Convites]
+      responses:
+        "200": { $ref: "#/components/responses/RespostaConvite" }
+        "403": { $ref: "#/components/responses/Erro", description: "`group_banned`" }
+        "404": { $ref: "#/components/responses/Erro", description: "`invite_not_found`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`request_answered`" }
+        "410": { $ref: "#/components/responses/Erro", description: "`invite_expired`" }
+
+  /convites-app/{id}/recusar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: recusarConviteDoApp
+      summary: Recusa um convite para grupo
+      tags: [Convites]
+      responses:
+        "200": { $ref: "#/components/responses/RespostaConvite" }
+        "404": { $ref: "#/components/responses/Erro", description: "`invite_not_found`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`request_answered`" }
+        "410": { $ref: "#/components/responses/Erro", description: "`invite_expired`" }
+
+  /usuarios:
+    get:
+      operationId: buscarUsuarios
+      summary: Busca pessoas pelo nome de usuário
+      tags: [Amigos]
+      parameters:
+        - { name: busca, in: query, required: true, schema: { type: string, minLength: 2 }, description: "Exato ou começo; o @ é opcional" }
+      responses:
+        "200":
+          description: Até 20 pessoas, a exata primeiro
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [usuarios]
+                properties:
+                  usuarios:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/PessoaComUsuario"
+                        - type: object
+                          required: [relacao]
+                          properties:
+                            relacao: { type: string, enum: [amigo, pedido_enviado, pedido_recebido, nenhuma] }
+
+  /amigos:
+    get:
+      operationId: listarAmigos
+      summary: Meus amigos e os pedidos em aberto
+      tags: [Amigos]
+      responses:
+        "200":
+          description: Amigos e pedidos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [amigos, pedidosRecebidos, pedidosEnviados]
+                properties:
+                  amigos: { type: array, items: { $ref: "#/components/schemas/PessoaComUsuario" } }
+                  pedidosRecebidos: { type: array, items: { $ref: "#/components/schemas/PedidoDeAmizade" } }
+                  pedidosEnviados: { type: array, items: { $ref: "#/components/schemas/PedidoDeAmizade" } }
+
+  /amigos/pedidos:
+    post:
+      operationId: adicionarAmigo
+      summary: Manda um pedido de amizade
+      description: Se a outra pessoa já tinha pedido, viram amigos na hora. Depois de uma recusa, só de novo após 7 dias.
+      tags: [Amigos]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usuarioId]
+              properties:
+                usuarioId: { type: string, format: uuid }
+      responses:
+        "201": { $ref: "#/components/responses/ResultadoPedido", description: "`enviado`" }
+        "200": { $ref: "#/components/responses/ResultadoPedido", description: "`ja_enviado` ou `amigos`" }
+        "404": { $ref: "#/components/responses/Erro", description: "`user_not_found`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`already_friends`" }
+        "429": { $ref: "#/components/responses/Erro", description: "`friend_request_cooldown`" }
+
+  /amigos/pedidos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: cancelarPedidoDeAmizade
+      summary: Cancela um pedido que eu mandei
+      tags: [Amigos]
+      responses:
+        "204": { description: Cancelado }
+        "404": { $ref: "#/components/responses/Erro", description: "`request_not_found`" }
+
+  /amigos/pedidos/{id}/aceitar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: aceitarPedidoDeAmizade
+      summary: Aceita um pedido recebido (avisa quem pediu)
+      tags: [Amigos]
+      responses:
+        "204": { description: Agora são amigos }
+        "404": { $ref: "#/components/responses/Erro", description: "`request_not_found`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`request_answered`" }
+
+  /amigos/pedidos/{id}/recusar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: recusarPedidoDeAmizade
+      summary: Recusa um pedido recebido (sem aviso)
+      tags: [Amigos]
+      responses:
+        "204": { description: Recusado }
+        "404": { $ref: "#/components/responses/Erro", description: "`request_not_found`" }
+        "409": { $ref: "#/components/responses/Erro", description: "`request_answered`" }
+
+  /amigos/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: desfazerAmizade
+      summary: Desfaz a amizade (vale para os dois, sem aviso)
+      tags: [Amigos]
+      responses:
+        "204": { description: Desfeita }
+        "404": { $ref: "#/components/responses/Erro", description: "`not_friends`" }
+
+  /notificacoes:
+    get:
+      operationId: listarNotificacoes
+      summary: O sino
+      description: Mais recentes primeiro (até 50). Notificações com mais de 30 dias são apagadas nesta leitura.
+      tags: [Notificações]
+      responses:
+        "200":
+          description: Notificações
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [naoLidas, notificacoes]
+                properties:
+                  naoLidas: { type: integer, description: "O número do sino" }
+                  notificacoes: { type: array, items: { $ref: "#/components/schemas/Notificacao" } }
+
+  /notificacoes/lidas:
+    post:
+      operationId: marcarNotificacoesLidas
+      summary: Abriu o sino
+      description: Tudo vira lido, menos convites e pedidos de amizade ainda sem resposta.
+      tags: [Notificações]
+      responses:
+        "204": { description: Marcadas }
+
   /roles:
     get:
       operationId: listarRoles
@@ -709,6 +934,34 @@ components:
             properties:
               grupoId: { type: string, format: uuid }
               jaEraMembro: { type: boolean }
+    Convidado:
+      description: Convite feito
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [convidado, jaEstavaConvidado]
+            properties:
+              convidado: { const: true }
+              jaEstavaConvidado: { type: boolean }
+    RespostaConvite:
+      description: Convite respondido
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [grupoId]
+            properties:
+              grupoId: { type: string, format: uuid }
+    ResultadoPedido:
+      description: Resultado do pedido de amizade
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [resultado]
+            properties:
+              resultado: { type: string, enum: [enviado, ja_enviado, amigos] }
     Erro:
       description: Erro de negócio ou de validação
       content:
@@ -743,7 +996,7 @@ components:
 
     Usuario:
       type: object
-      required: [id, usuario, nome, corAvatar, google, temSenha]
+      required: [id, usuario, nome, corAvatar, google, temSenha, permitirConviteDeNaoAmigos]
       properties:
         id: { type: string, format: uuid }
         usuario: { type: string }
@@ -757,6 +1010,7 @@ components:
               properties:
                 email: { type: string, format: email }
         temSenha: { type: boolean }
+        permitirConviteDeNaoAmigos: { type: boolean, description: "Padrão: true" }
 
     Login:
       type: object
@@ -793,6 +1047,56 @@ components:
         id: { type: string, format: uuid }
         nome: { type: string }
         corAvatar: { type: string }
+
+    PessoaComUsuario:
+      type: object
+      required: [id, usuario, nome, corAvatar]
+      properties:
+        id: { type: string, format: uuid }
+        usuario: { type: string }
+        nome: { type: string }
+        corAvatar: { type: string }
+
+    PedidoDeAmizade:
+      type: object
+      required: [id, criadoEm, pessoa]
+      properties:
+        id: { type: string, format: uuid }
+        criadoEm: { type: string, format: date-time }
+        pessoa: { $ref: "#/components/schemas/PessoaComUsuario", description: "A outra pessoa (quem pediu ou para quem pedi)" }
+
+    Notificacao:
+      type: object
+      required: [id, tipo, texto, link, criadaEm, lida, autor, grupo, acao]
+      properties:
+        id: { type: integer }
+        tipo:
+          type: string
+          enum:
+            [proposal_opened, proposal_accepted, proposal_rejected, proposal_expired, creator_transferred, event_created, group_invite, friend_request, friend_accepted, removed_from_group]
+        texto: { type: string, description: "Pronto para mostrar", example: "Ana te convidou para o grupo Praia." }
+        link: { type: [string, "null"], description: "Caminho dentro do site, sem o /boramarcar" }
+        criadaEm: { type: string, format: date-time }
+        lida: { type: boolean }
+        autor: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/Pessoa" }] }
+        grupo:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [id, nome]
+              properties:
+                id: { type: string, format: uuid }
+                nome: { type: string }
+        acao:
+          description: Só em convites e pedidos de amizade
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [tipo, id, estado]
+              properties:
+                tipo: { type: string, enum: [convite, amizade], description: "convite → /convites-app/{id}; amizade → /amigos/pedidos/{id}" }
+                id: { type: string, format: uuid }
+                estado: { type: string, enum: [pending, accepted, declined, expired] }
 
     Politica:
       type: string

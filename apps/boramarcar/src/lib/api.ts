@@ -58,6 +58,14 @@ const STATUS_BY_CODE: Record<string, number> = {
   group_banned: 403,
   owner_cannot_leave: 409,
   cannot_remove_owner: 409,
+  user_not_found: 404,
+  already_friends: 409,
+  friend_request_cooldown: 429,
+  request_not_found: 404,
+  request_answered: 409,
+  not_friends: 404,
+  already_member: 409,
+  cannot_invite_user: 403,
 };
 
 export function apiError(status: number, code: string, message: string) {
@@ -144,6 +152,7 @@ export function apiUser(account: {
   hasGoogle: boolean;
   googleEmail: string | null;
   hasPassword: boolean;
+  allowNonFriendInvites: boolean;
 }) {
   return {
     id: account.id,
@@ -152,5 +161,6 @@ export function apiUser(account: {
     corAvatar: account.avatarColor,
     google: account.hasGoogle ? { email: account.googleEmail } : null,
     temSenha: account.hasPassword,
+    permitirConviteDeNaoAmigos: account.allowNonFriendInvites,
   };
 }
