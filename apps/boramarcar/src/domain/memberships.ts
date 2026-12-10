@@ -111,20 +111,23 @@ async function transferGroup(tx: DbOrTx, group: { id: string; name: string; owne
   return { name };
 }
 
-/** Apaga o grupo de forma lógica: some para todos, com o histórico. Os membros são avisados. */
-async function softDeleteGroup(tx: DbOrTx, group: { id: string; ownerId: string }, now: Date) {
+/**
+ * Apaga o grupo de forma lógica: some para todos, com o histórico. Os membros são avisados, menos quem
+ * apagou (o dono que saiu, ou ninguém quando foi a moderação: aí o dono também é avisado).
+ */
+export async function softDeleteGroup(tx: DbOrTx, group: { id: string; ownerId: string }, now: Date, actorId = group.ownerId) {
   await tx.update(groups).set({ deletedAt: now }).where(eq(groups.id, group.id));
   // Convites pendentes para o grupo somem do sino de quem foi convidado.
   await tx.delete(groupInvites).where(and(eq(groupInvites.groupId, group.id), eq(groupInvites.status, "pending")));
   const others = await tx
     .select({ id: groupMembers.userId })
     .from(groupMembers)
-    .where(and(eq(groupMembers.groupId, group.id), ne(groupMembers.userId, group.ownerId)));
+    .where(and(eq(groupMembers.groupId, group.id), ne(groupMembers.userId, actorId)));
   await notify(
     tx,
     others.map((m) => m.id),
     "group_deleted",
-    { groupId: group.id, actorId: group.ownerId, at: now },
+    { groupId: group.id, actorId, at: now },
   );
 }
 

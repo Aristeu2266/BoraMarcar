@@ -10,7 +10,17 @@ type Status = "approved" | "disabled" | "deleted";
 export function MemberRow({
   member,
 }: {
-  member: { id: string; username: string; displayName: string; avatarColor: string; status: Status; createdAt: string };
+  member: {
+    id: string;
+    username: string;
+    displayName: string;
+    avatarColor: string;
+    status: Status;
+    createdAt: string;
+    google: boolean;
+    ownedGroups: number;
+    memberOf: number;
+  };
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
@@ -32,8 +42,15 @@ export function MemberRow({
       <div className="flex items-center gap-3">
         <Avatar name={member.displayName} color={member.avatarColor} size="md" />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{member.displayName}</p>
+          <p className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-semibold">{member.displayName}</span>
+            {member.google && <span className="chip shrink-0 bg-surface-2 text-muted">Google</span>}
+          </p>
           <p className="truncate text-xs text-muted">@{member.username} · desde {member.createdAt}</p>
+          <p className="truncate text-xs text-muted">
+            {member.memberOf === 1 ? "em 1 grupo" : `em ${member.memberOf} grupos`}
+            {member.ownedGroups > 0 && ` · dono de ${member.ownedGroups}`}
+          </p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">

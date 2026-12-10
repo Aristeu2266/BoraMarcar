@@ -303,8 +303,14 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
 
   await test.step("admin desativa e apaga a Ana; a mensagem dela vira Ex-membro", async () => {
     await adminPage.goto("admin");
+    await adminPage.getByRole("searchbox", { name: "Buscar contas" }).fill(ana.username);
+    await adminPage.getByRole("button", { name: "Buscar" }).click();
+    await expect(adminPage.getByText("1 resultado")).toBeVisible();
     const row = () => adminPage.getByRole("listitem").filter({ hasText: `@${ana.username}` });
     await row().getByRole("button", { name: "Desativar" }).click();
+    await expect(row()).toHaveCount(0);
+    // Desativada, a conta passa para o filtro "Desativadas", com a mesma busca.
+    await adminPage.getByRole("link", { name: "Desativadas" }).click();
     await row().getByRole("button", { name: "Apagar", exact: true }).click();
     await row().getByRole("button", { name: "Apagar de vez" }).click();
     await expect(row()).toHaveCount(0);
@@ -313,6 +319,23 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     const message = biaPage.getByRole("region", { name: "Chat do rolê" }).locator("div.rounded-2xl").filter({ hasText: "Fechado, 20h então!" });
     await expect(message).toContainText("Ex-membro");
     await expect(message).not.toContainText(ana.name);
+  });
+
+  await test.step("admin apaga o grupo pela moderação e a Bia é avisada", async () => {
+    await adminPage.getByRole("link", { name: "Grupos" }).click();
+    await adminPage.getByRole("searchbox", { name: "Buscar grupos" }).fill(`Galera ${suffix}`);
+    await adminPage.getByRole("button", { name: "Buscar" }).click();
+    const row = adminPage.getByRole("listitem").filter({ hasText: `Galera ${suffix}` }).first();
+    await expect(row).toContainText(`@${bia.username}`);
+    await row.getByRole("button", { name: "Apagar grupo" }).click();
+    await row.getByRole("button", { name: "Apagar o grupo" }).click();
+    await expect(adminPage.getByText("Nada encontrado com essa busca.")).toBeVisible();
+    await adminPage.getByRole("link", { name: "Apagados" }).click();
+    await expect(adminPage.getByText(`Galera ${suffix}`)).toBeVisible();
+
+    await biaPage.goto("");
+    const bell = await openBell(biaPage);
+    await expect(bell.getByText(`O grupo Galera ${suffix} foi apagado pela moderação do BoraMarcar.`)).toBeVisible();
   });
 });
 

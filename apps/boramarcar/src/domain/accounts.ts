@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNull, ne, notInArray } from "drizzle-orm";
+import { and, eq, gte, isNull, ne, notInArray } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/db";
 import { attendances, availabilities, events, groupMembers, groups, notifications, sessions, users } from "@/db/schema";
 import { randomAvatarColor, isAvatarColor } from "@/lib/avatar";
@@ -188,21 +188,6 @@ export async function ensureAdmin(db: DbOrTx, password: string) {
     role: "admin",
   });
   return { created: true };
-}
-
-export async function listMembers(db: DbOrTx) {
-  return db
-    .select({
-      id: users.id,
-      username: users.username,
-      displayName: users.displayName,
-      avatarColor: users.avatarColor,
-      status: users.status,
-      createdAt: users.createdAt,
-    })
-    .from(users)
-    .where(and(eq(users.role, "member"), ne(users.status, "deleted")))
-    .orderBy(asc(users.createdAt));
 }
 
 // Aprovar e rejeitar saíram com o cadastro livre (docs/adr/024): o admin só desativa e reativa.
