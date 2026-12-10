@@ -164,6 +164,7 @@ paths:
                 nome: { $ref: "#/components/schemas/NomeDeExibicao" }
                 corAvatar: { type: string, description: "Uma das cores da paleta do app", example: "#1d4ed8" }
                 permitirConviteDeNaoAmigos: { type: boolean, description: "Permitir que não amigos te convidem para um grupo" }
+                permitirReceberGrupos: { type: boolean, description: "Permitir que outros grupos sejam transferidos para mim" }
       responses:
         "200":
           description: Conta atualizada
@@ -357,12 +358,54 @@ paths:
     post:
       operationId: sairDoGrupo
       summary: Sai do grupo
-      description: Sai dos rolês futuros do grupo e revoga os próprios links. O dono ainda não sai (a sucessão vem depois).
+      description: >-
+        Sai dos rolês futuros do grupo e revoga os próprios links. O dono (docs/adr/031) passa o grupo para um
+        `sucessorId` de GET /grupos/{id}/sucessores; se a lista é vazia, manda `confirmarApagar: true` e o grupo é apagado.
+      tags: [Membros]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sucessorId: { type: string, format: uuid, description: "Só para o dono" }
+                confirmarApagar: { type: boolean, description: "Só para o dono, quando ninguém pode herdar" }
+      responses:
+        "200":
+          description: Saiu
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [resultado]
+                properties:
+                  resultado: { type: string, enum: [saiu, transferido, apagado] }
+                  sucessorId: { type: string, format: uuid, description: "Com `transferido`" }
+                  nomeDoGrupo: { type: string, description: "Com `transferido`: pode ganhar \" (2)\" se o herdeiro já tinha um grupo com esse nome" }
+        "404": { $ref: "#/components/responses/Erro" }
+        "409": { $ref: "#/components/responses/Erro", description: "`successor_required` ou `confirm_delete_group`" }
+        "422": { $ref: "#/components/responses/Erro", description: "`successor_not_allowed`" }
+
+  /grupos/{id}/sucessores:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarSucessores
+      summary: Quem pode herdar o grupo (só o dono)
+      description: Membros com Google, donos de menos de 3 grupos e com `permitirReceberGrupos`, em ordem de entrada. Vazio, sair apaga o grupo.
       tags: [Membros]
       responses:
-        "204": { description: Saiu }
-        "404": { $ref: "#/components/responses/Erro" }
-        "409": { $ref: "#/components/responses/Erro", description: "`owner_cannot_leave`" }
+        "200":
+          description: Possíveis herdeiros
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sucessores]
+                properties:
+                  sucessores: { type: array, items: { $ref: "#/components/schemas/PessoaComUsuario" } }
+        "403": { $ref: "#/components/responses/Erro", description: "`not_owner`" }
 
   /grupos/{id}/bloqueios:
     parameters:
@@ -996,7 +1039,7 @@ components:
 
     Usuario:
       type: object
-      required: [id, usuario, nome, corAvatar, google, temSenha, permitirConviteDeNaoAmigos]
+      required: [id, usuario, nome, corAvatar, google, temSenha, permitirConviteDeNaoAmigos, permitirReceberGrupos]
       properties:
         id: { type: string, format: uuid }
         usuario: { type: string }
@@ -1011,6 +1054,7 @@ components:
                 email: { type: string, format: email }
         temSenha: { type: boolean }
         permitirConviteDeNaoAmigos: { type: boolean, description: "Padrão: true" }
+        permitirReceberGrupos: { type: boolean, description: "Pode herdar grupos quando o dono sai. Padrão: true" }
 
     Login:
       type: object
@@ -1073,7 +1117,7 @@ components:
         tipo:
           type: string
           enum:
-            [proposal_opened, proposal_accepted, proposal_rejected, proposal_expired, creator_transferred, event_created, group_invite, friend_request, friend_accepted, removed_from_group]
+            [proposal_opened, proposal_accepted, proposal_rejected, proposal_expired, creator_transferred, event_created, group_invite, friend_request, friend_accepted, removed_from_group, group_inherited, group_deleted]
         texto: { type: string, description: "Pronto para mostrar", example: "Ana te convidou para o grupo Praia." }
         link: { type: [string, "null"], description: "Caminho dentro do site, sem o /boramarcar" }
         criadaEm: { type: string, format: date-time }

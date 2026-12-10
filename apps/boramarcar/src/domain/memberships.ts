@@ -1,10 +1,10 @@
-import { and, asc, eq, gte, isNull } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "@/db";
-import { attendances, events, groupBans, groupInviteLinks, groupMembers, groups, users } from "@/db/schema";
+import { attendances, events, groupBans, groupInviteLinks, groupInvites, groupMembers, groups, users } from "@/db/schema";
 import { hasStarted, localNow } from "@/lib/time";
 import { fail } from "./errors";
 import { leaveEvent } from "./events";
-import { assertMember, lockGroup } from "./groups";
+import { assertMember, lockGroup, MAX_OWNED_GROUPS } from "./groups";
 import { isUuid, notify } from "./shared";
 
 /*
@@ -38,16 +38,146 @@ async function dropMembership(db: Db, groupId: string, userId: string, now: Date
 }
 
 /** Qualquer membro sai do grupo. O dono sai pela sucessão, que vem depois (docs/adr/026). */
-export async function leaveGroup(db: Db, userId: string, groupId: string, now = new Date()) {
-  const group = await db.transaction(async (tx) => {
-    const g = await lockGroup(tx, groupId);
-    await assertMember(tx, groupId, userId);
-    return g;
-  });
-  if (group.ownerId === userId) {
-    fail("owner_cannot_leave", "O dono ainda não pode sair: passar o grupo para outra pessoa chega em breve.");
+export interface SuccessorCandidate {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarColor: string;
+}
+
+/**
+ * Quem pode herdar o grupo (docs/adr/031): membro com Google, ativo, dono de menos de MAX_OWNED_GROUPS
+ * grupos e com "Permitir que outros grupos sejam transferidos para mim" ligado. Mais antigos no grupo primeiro.
+ */
+async function eligibleSuccessors(tx: DbOrTx, groupId: string, ownerId: string, onlyId?: string): Promise<SuccessorCandidate[]> {
+  const owned = sql<number>`(select count(*) from ${groups} g where g.owner_id = "users"."id" and g.deleted_at is null)`;
+  return tx
+    .select({ id: users.id, username: users.username, displayName: users.displayName, avatarColor: users.avatarColor })
+    .from(groupMembers)
+    .innerJoin(users, eq(users.id, groupMembers.userId))
+    .where(
+      and(
+        eq(groupMembers.groupId, groupId),
+        ne(users.id, ownerId),
+        onlyId ? eq(users.id, onlyId) : undefined,
+        eq(users.status, "approved"),
+        eq(users.role, "member"),
+        isNotNull(users.googleSub),
+        eq(users.allowGroupTransfers, true),
+        sql`${owned} < ${MAX_OWNED_GROUPS}`,
+      ),
+    )
+    .orderBy(asc(groupMembers.joinedAt), asc(users.displayName));
+}
+
+/** Lista do modal "Sair do grupo" do dono. Vazia: sair apaga o grupo. */
+export async function successorCandidates(db: DbOrTx, ownerId: string, groupId: string) {
+  const group = await lockGroupForRead(db, groupId);
+  await assertMember(db, groupId, ownerId);
+  if (group.ownerId !== ownerId) fail("not_owner", "Só o dono escolhe quem herda o grupo.");
+  return eligibleSuccessors(db, groupId, ownerId);
+}
+
+async function lockGroupForRead(db: DbOrTx, groupId: string) {
+  if (!isUuid(groupId)) fail("group_not_found", "Grupo não encontrado.");
+  const [group] = await db.select().from(groups).where(and(eq(groups.id, groupId), isNull(groups.deletedAt))).limit(1);
+  if (!group) fail("group_not_found", "Grupo não encontrado.");
+  return group;
+}
+
+/** Nome livre entre os grupos ativos do novo dono, no estilo do Windows: "Praia", "Praia (2)", "Praia (3)". */
+async function freeName(tx: DbOrTx, ownerId: string, name: string) {
+  const taken = new Set(
+    (await tx.select({ name: groups.name }).from(groups).where(and(eq(groups.ownerId, ownerId), isNull(groups.deletedAt)))).map((g) =>
+      g.name.toLowerCase(),
+    ),
+  );
+  if (!taken.has(name.toLowerCase())) return name;
+  for (let n = 2; ; n++) {
+    const candidate = `${name} (${n})`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
   }
-  await dropMembership(db, groupId, userId, now);
+}
+
+/** Passa o grupo (já travado) para o sucessor, que é avisado no sino. */
+async function transferGroup(tx: DbOrTx, group: { id: string; name: string; ownerId: string }, successorId: string, now: Date) {
+  // Trava o sucessor para a contagem de grupos dele não mudar no meio (criar grupo trava a mesma linha).
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, successorId)).for("update");
+  const [ok] = await eligibleSuccessors(tx, group.id, group.ownerId, successorId);
+  if (!ok) fail("successor_not_allowed", "Essa pessoa não pode herdar o grupo. Escolha outra.");
+  const name = await freeName(tx, successorId, group.name);
+  await tx.update(groups).set({ ownerId: successorId, name }).where(eq(groups.id, group.id));
+  await notify(tx, [successorId], "group_inherited", { groupId: group.id, actorId: group.ownerId, at: now });
+  return { name };
+}
+
+/** Apaga o grupo de forma lógica: some para todos, com o histórico. Os membros são avisados. */
+async function softDeleteGroup(tx: DbOrTx, group: { id: string; ownerId: string }, now: Date) {
+  await tx.update(groups).set({ deletedAt: now }).where(eq(groups.id, group.id));
+  // Convites pendentes para o grupo somem do sino de quem foi convidado.
+  await tx.delete(groupInvites).where(and(eq(groupInvites.groupId, group.id), eq(groupInvites.status, "pending")));
+  const others = await tx
+    .select({ id: groupMembers.userId })
+    .from(groupMembers)
+    .where(and(eq(groupMembers.groupId, group.id), ne(groupMembers.userId, group.ownerId)));
+  await notify(
+    tx,
+    others.map((m) => m.id),
+    "group_deleted",
+    { groupId: group.id, actorId: group.ownerId, at: now },
+  );
+}
+
+export type LeaveGroupOptions = { successorId?: string; confirmDelete?: boolean };
+export type LeaveGroupResult = { outcome: "left" } | { outcome: "transferred"; successorId: string; name: string } | { outcome: "deleted" };
+
+/**
+ * Sair do grupo. O dono (docs/adr/031) passa o grupo para um sucessor escolhido; se ninguém pode herdar,
+ * sair apaga o grupo, depois de confirmar. Com alguém que pode herdar, apagar não é opção.
+ */
+export async function leaveGroup(db: Db, userId: string, groupId: string, options: LeaveGroupOptions = {}, now = new Date()): Promise<LeaveGroupResult> {
+  const result = await db.transaction(async (tx): Promise<LeaveGroupResult> => {
+    const group = await lockGroup(tx, groupId);
+    await assertMember(tx, groupId, userId);
+    if (group.ownerId !== userId) return { outcome: "left" };
+    if (options.successorId) {
+      if (!isUuid(options.successorId)) fail("successor_not_allowed", "Essa pessoa não pode herdar o grupo. Escolha outra.");
+      const { name } = await transferGroup(tx, group, options.successorId, now);
+      return { outcome: "transferred", successorId: options.successorId, name };
+    }
+    if ((await eligibleSuccessors(tx, groupId, userId)).length > 0) {
+      fail("successor_required", "Escolha quem vai ficar com o grupo antes de sair.");
+    }
+    if (!options.confirmDelete) fail("confirm_delete_group", "Ninguém pode herdar o grupo: sair vai apagá-lo. Confirme para continuar.");
+    await softDeleteGroup(tx, group, now);
+    return { outcome: "deleted" };
+  });
+  if (result.outcome !== "deleted") await dropMembership(db, groupId, userId, now);
+  return result;
+}
+
+/**
+ * Conta apagada pelo admin (docs/adr/023): cada grupo de que a pessoa era dona passa para quem está há mais
+ * tempo no grupo e pode herdar; sem ninguém, o grupo é apagado.
+ */
+export async function handOverOwnedGroups(db: Db, userId: string, now = new Date()) {
+  const owned = await db
+    .select({ id: groups.id })
+    .from(groups)
+    .where(and(eq(groups.ownerId, userId), isNull(groups.deletedAt)));
+  for (const { id } of owned) {
+    const outcome = await db.transaction(async (tx) => {
+      const group = await lockGroup(tx, id);
+      const [first] = await eligibleSuccessors(tx, id, userId);
+      if (first) {
+        await transferGroup(tx, group, first.id, now);
+        return "transferred";
+      }
+      await softDeleteGroup(tx, group, now);
+      return "deleted";
+    });
+    if (outcome === "transferred") await dropMembership(db, id, userId, now);
+  }
 }
 
 /** Confere que quem age é o dono e que o alvo não é o dono; devolve se o alvo é membro. */

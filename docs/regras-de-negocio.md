@@ -31,8 +31,16 @@ Resumo das regras implementadas em `apps/boramarcar/src/domain/`, todas validada
 - O link é recusado com o motivo quando expirou, chegou ao máximo de usos, foi revogado, o grupo foi
   apagado ou a pessoa está bloqueada.
 - Nas configurações, o dono vê e revoga todos os links que ainda valem; os outros membros, só os seus.
-- **Sair e remover:** qualquer membro sai, menos o dono (a passagem do grupo vem depois). Sair ou ser removido
-  tira a presença dos rolês futuros do grupo (a coroa passa adiante) e revoga os links da pessoa.
+- **Sair e remover:** qualquer membro sai. Sair ou ser removido tira a presença dos rolês futuros do grupo
+  (a coroa passa adiante) e revoga os links da pessoa.
+- **Saída do dono (ADR-031):** o dono escolhe quem fica com o grupo entre os membros que podem herdar: têm
+  Google, são donos de menos de 3 grupos e deixam ligado, no perfil, "Permitir que outros grupos sejam
+  transferidos para mim" (padrão: ligado). O herdeiro é avisado no sino. Se ele já tem um grupo com o mesmo
+  nome, o herdado ganha " (2)", " (3)" e assim por diante.
+- Se ninguém pode herdar, sair **apaga o grupo** depois de confirmar: ele some para todos, com os rolês e o
+  histórico, e os membros são avisados. Com alguém que pode herdar, apagar não é opção.
+- Quando o admin apaga a conta de um dono, cada grupo dele passa para quem está há mais tempo no grupo e
+  pode herdar; sem ninguém, o grupo é apagado.
 - **Bloquear:** só o dono. Remove e impede voltar por qualquer link. Desbloquear não devolve a pessoa, que
   precisa de um link que ainda valha.
 

@@ -270,6 +270,25 @@ test("do cadastro ao rolê votado", async ({ browser }) => {
     await bell.getByRole("button", { name: "Fechar" }).click();
   });
 
+  await test.step("Ana sai do grupo e escolhe a Bia para ficar com ele", async () => {
+    const sql = postgres(process.env.DATABASE_URL ?? "postgres://rolezeiros:rolezeiros@localhost:5432/rolezeiros", { max: 1 });
+    await sql`update users set google_sub = ${`e2e-bia-${suffix}`} where username = ${bia.username}`;
+    await sql.end();
+    await anaPage.goto("");
+    await anaPage.locator("summary", { hasText: "Meus grupos" }).click();
+    await anaPage.getByRole("link", { name: `Galera ${suffix}` }).first().click();
+    await anaPage.getByRole("link", { name: "Configurações do grupo" }).click();
+    await anaPage.getByRole("tab", { name: "Membros" }).click();
+    await anaPage.getByRole("button", { name: "Sair do grupo" }).click();
+    await anaPage.getByRole("radio", { name: new RegExp(bia.name) }).check();
+    await anaPage.getByRole("button", { name: "Passar o grupo e sair" }).click();
+    await expect(anaPage.getByRole("heading", { name: "Comece por um grupo" })).toBeVisible();
+
+    const bell = await openBell(biaPage);
+    await expect(bell.getByText(`${ana.name} saiu do grupo Galera ${suffix} e agora você é o dono. 👑`)).toBeVisible();
+    await bell.getByRole("button", { name: "Fechar" }).click();
+  });
+
   await test.step("admin desativa e apaga a Ana; a mensagem dela vira Ex-membro", async () => {
     await adminPage.goto("admin");
     const row = () => adminPage.getByRole("listitem").filter({ hasText: `@${ana.username}` });

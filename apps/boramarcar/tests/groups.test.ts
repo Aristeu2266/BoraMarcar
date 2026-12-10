@@ -161,14 +161,14 @@ describe("calendário por grupo", () => {
 });
 
 describe("apagar conta", () => {
-  it("tira a pessoa dos grupos (menos dos que ela é dona)", async () => {
+  it("tira a pessoa dos grupos, e os grupos de que era dona passam adiante", async () => {
     const [ana, bia] = [await googleUser("Ana"), await googleUser("Bia")];
-    const daAna = await makeGroup(ana.id, [bia.id]);
+    await makeGroup(ana.id, [bia.id]);
     const daBia = await makeGroup(bia.id, [ana.id]);
     await changeMemberStatus(db, bia.id, "disable");
     await deleteMember(db, bia.id);
-    const rows = await db.select().from(groupMembers).where(eq(groupMembers.userId, bia.id));
-    expect(rows.map((r) => r.groupId)).toEqual([daBia.id]);
-    expect(daAna.id).toBeTruthy();
+    expect(await db.select().from(groupMembers).where(eq(groupMembers.userId, bia.id))).toEqual([]);
+    const [row] = await db.select().from(groups).where(eq(groups.id, daBia.id));
+    expect(row.ownerId).toBe(ana.id);
   });
 });

@@ -42,13 +42,14 @@ function pendingActionSql(now: Date) {
   )`;
 }
 
-/** Notificações de rolê só valem enquanto o rolê existe e eu estou no grupo dele. */
+/** Notificações de rolê só valem enquanto o rolê existe e eu estou no grupo dele, e o grupo não foi apagado. */
 function visibleSql(userId: string) {
   return or(
     isNull(notifications.eventId),
     and(
       isNull(events.deletedAt),
-      sql`exists (select 1 from ${groupMembers} gm where gm.group_id = ${events.groupId} and gm.user_id = ${userId})`,
+      sql`exists (select 1 from ${groupMembers} gm join ${groups} g on g.id = gm.group_id and g.deleted_at is null
+        where gm.group_id = ${events.groupId} and gm.user_id = ${userId})`,
     ),
   );
 }
@@ -154,6 +155,14 @@ export async function listNotifications(db: DbOrTx, userId: string, now = new Da
         break;
       case "removed_from_group":
         text = `Você foi removido do grupo ${group}.`;
+        href = null;
+        break;
+      case "group_inherited":
+        text = `${who} saiu do grupo ${group} e agora você é o dono. 👑`;
+        if (r.groupId) href = `/grupos/${r.groupId}`;
+        break;
+      case "group_deleted":
+        text = `O grupo ${group} foi apagado: o dono saiu e ninguém podia herdar.`;
         href = null;
         break;
     }

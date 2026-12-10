@@ -42,6 +42,7 @@ exatamente um grupo e é privado a ele.
 ## Consequências
 - Até os convites existirem, o grupo só tem o dono (o e2e e o seed põem membros direto no banco).
 - Apagar uma conta (ADR-023) tira a pessoa dos grupos em que ela não é dona. Grupo de dono apagado ou
-  desativado continua até existir a sucessão do dono.
+  desativado continua até existir a sucessão do dono. (Atualizado pela ADR-031: os grupos de uma conta
+  apagada passam adiante na hora; o de dono só desativado continua com ele.)
 - Toda consulta de rolê passa por "meus grupos": um índice em `events.group_id` e em `group_members.user_id`
   mantém isso barato.

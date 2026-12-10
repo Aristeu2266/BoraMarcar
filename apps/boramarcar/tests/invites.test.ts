@@ -116,7 +116,7 @@ describe("sair, remover e bloquear", () => {
     const link = await getOrCreateInviteLink(db, bia.id, group.id, undefined, NOW);
     await setAvailability(db, bia.id, { day: "2026-12-12", availableFrom: null, visibleTo: [group.id, other.id] }, NOW);
 
-    await leaveGroup(db, bia.id, group.id, NOW);
+    await leaveGroup(db, bia.id, group.id, {}, NOW);
     expect((await myGroups(db, bia.id)).map((g) => g.name)).toEqual(["Outro"]);
     // A coroa passou para a Ana, que continua no rolê.
     const [e] = await db.select().from(events).where(eq(events.id, event.id));
@@ -126,9 +126,8 @@ describe("sair, remover e bloquear", () => {
     expect((await db.select().from(availabilityGroups).where(eq(availabilityGroups.userId, bia.id))).map((r) => r.groupId)).toEqual([other.id]);
   });
 
-  it("o dono não sai (ainda) e não pode ser removido", async () => {
+  it("o dono não pode ser removido", async () => {
     const { ana, group } = await setup();
-    await expect(leaveGroup(db, ana.id, group.id, NOW)).rejects.toMatchObject({ code: "owner_cannot_leave" });
     await expect(removeMember(db, ana.id, group.id, ana.id, NOW)).rejects.toMatchObject({ code: "cannot_remove_owner" });
   });
 

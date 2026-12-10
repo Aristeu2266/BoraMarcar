@@ -22,9 +22,10 @@ export function PATCH(request: NextRequest) {
       displayName: typeof body.nome === "string" ? body.nome : current.displayName,
       avatarColor: typeof body.corAvatar === "string" ? body.corAvatar : current.avatarColor,
     });
-    if (typeof body.permitirConviteDeNaoAmigos === "boolean") {
-      await updatePrivacy(db, user.id, { allowNonFriendInvites: body.permitirConviteDeNaoAmigos });
-    }
+    await updatePrivacy(db, user.id, {
+      allowNonFriendInvites: typeof body.permitirConviteDeNaoAmigos === "boolean" ? body.permitirConviteDeNaoAmigos : undefined,
+      allowGroupTransfers: typeof body.permitirReceberGrupos === "boolean" ? body.permitirReceberGrupos : undefined,
+    });
     return apiJson({ usuario: apiUser(await getAccount(db, user.id)) });
   });
 }

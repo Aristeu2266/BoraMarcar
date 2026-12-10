@@ -146,3 +146,84 @@ export function LeaveGroupButton({ groupId, groupName }: { groupId: string; grou
     </div>
   );
 }
+
+/**
+ * "Sair do grupo" do dono (docs/adr/031): escolhe quem herda entre quem pode; se ninguém pode, sair apaga o
+ * grupo, depois de confirmar.
+ */
+export function OwnerLeaveButton({ groupId, groupName, successors }: { groupId: string; groupName: string; successors: Person[] }) {
+  const [asking, setAsking] = useState(false);
+  const [chosen, setChosen] = useState<string>("");
+  const [error, setError] = useState<string>();
+  const [pending, startTransition] = useTransition();
+  if (!asking) {
+    return (
+      <button type="button" className="btn-secondary w-full text-danger" onClick={() => setAsking(true)}>
+        Sair do grupo
+      </button>
+    );
+  }
+  const cancel = (
+    <button type="button" className="btn-ghost btn-sm" onClick={() => setAsking(false)} disabled={pending}>
+      Cancelar
+    </button>
+  );
+  if (successors.length === 0) {
+    return (
+      <div className="space-y-2 rounded-xl bg-danger-soft/60 p-3 text-sm" role="group" aria-label="Sair e apagar o grupo">
+        <p className="font-semibold">Ninguém pode herdar {groupName}.</p>
+        <p>
+          Para herdar, a pessoa precisa ter Google, ser dona de menos de 3 grupos e deixar ligada a opção de receber grupos no perfil. Se
+          você sair, o grupo será apagado para todos, com os rolês e o histórico. Não tem volta.
+        </p>
+        <FormError message={error} />
+        <div className="flex justify-end gap-2">
+          {cancel}
+          <button
+            type="button"
+            className="btn-danger btn-sm"
+            disabled={pending}
+            onClick={() => startTransition(async () => setError((await leaveGroupAction(groupId, { confirmDelete: true }))?.error))}
+          >
+            Apagar o grupo e sair
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <fieldset className="space-y-2 rounded-xl bg-surface-2/60 p-3 text-sm">
+      <legend className="sr-only">Quem fica com o grupo</legend>
+      <p className="font-semibold">Quem fica com {groupName}?</p>
+      <p className="text-xs text-muted">
+        Aparecem só os membros com Google, donos de menos de 3 grupos e que aceitam receber grupos. A pessoa vira dona e é avisada
+        no sino.
+      </p>
+      <ul className="space-y-1">
+        {successors.map((p) => (
+          <li key={p.id}>
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-surface-2">
+              <input type="radio" name="successor" value={p.id} checked={chosen === p.id} onChange={() => setChosen(p.id)} className="accent-[var(--accent)]" />
+              <Avatar name={p.displayName} color={p.avatarColor} size="sm" />
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-semibold">{p.displayName}</span> <span className="text-muted">@{p.username}</span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <FormError message={error} />
+      <div className="flex justify-end gap-2">
+        {cancel}
+        <button
+          type="button"
+          className="btn-danger btn-sm"
+          disabled={pending || !chosen}
+          onClick={() => startTransition(async () => setError((await leaveGroupAction(groupId, { successorId: chosen }))?.error))}
+        >
+          Passar o grupo e sair
+        </button>
+      </div>
+    </fieldset>
+  );
+}

@@ -186,6 +186,8 @@ describe("apagar membro", () => {
     const { setAvailability } = await import("@/domain/availability");
     const date = new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10);
     const [ana, bia] = [await mk("ana"), await mk("bia")];
+    // A Ana é dona do grupo padrão: com Google, a Bia herda o grupo e o chat continua acessível.
+    await db.update(users).set({ googleSub: "g-bia" }).where(eq(users.id, bia));
     const event = await createEvent(db, bia, { title: "X", description: "", date, arrivalTime: "18:00", place: "Bar" });
     await joinEvent(db, ana, event.id);
     await postComment(db, ana, event.id, "Bora!");
