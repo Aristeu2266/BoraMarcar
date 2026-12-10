@@ -59,7 +59,12 @@ export function GoogleButton({
   return (
     <>
       <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onReady={render} />
-      <div ref={container} className="flex min-h-11 w-full justify-center" />
+      {/*
+        O botão vem num iframe do Google com color-scheme claro. Numa página com color-scheme
+        escuro, o navegador pinta o fundo do iframe de branco (o "quadrado" em volta do botão).
+        Com o mesmo color-scheme do iframe, o fundo fica transparente.
+      */}
+      <div ref={container} className="flex min-h-11 w-full justify-center [color-scheme:light]" />
     </>
   );
 }
