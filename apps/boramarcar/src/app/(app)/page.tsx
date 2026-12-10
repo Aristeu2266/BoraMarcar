@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { getDb } from "@/db";
 import { availabilityBetween, countMembers, eventsBetween } from "@/domain/availability";
+import { groupCreationStatus, myGroups } from "@/domain/groups";
 import { upcomingEvents } from "@/domain/queries";
 import { Calendar } from "@/components/calendar";
 import { EventCard } from "@/components/event-card";
+import { GroupSidebar } from "@/components/group-sidebar";
 import { LiveRefresh } from "@/components/live-refresh";
 import { requireMember } from "@/lib/auth/current";
 import { isValidMonth, localNow, monthGrid, shiftMonth, toHHMM } from "@/lib/time";
@@ -18,12 +20,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const from = weeks[0][0];
   const to = weeks[weeks.length - 1][6];
 
-  const [availabilityMap, monthEvents, upcoming, memberCount] = await Promise.all([
-    availabilityBetween(db, from, to),
-    eventsBetween(db, from, to),
+  const [availabilityMap, monthEvents, upcoming, memberCount, groups, creation] = await Promise.all([
+    availabilityBetween(db, from, to, user.id),
+    eventsBetween(db, from, to, user.id),
     upcomingEvents(db, user.id),
-    countMembers(db),
+    countMembers(db, user.id),
+    myGroups(db, user.id),
+    groupCreationStatus(db, user.id),
   ]);
+  const canCreateEvent = groups.some((g) => g.viewerCanCreateEvent);
 
   const availability = Object.fromEntries(availabilityMap);
   const events: Record<string, { id: string; title: string; arrivalTime: string }[]> = {};
@@ -32,41 +37,58 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   }
 
   return (
-    <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-x-8 lg:gap-y-6 lg:space-y-0">
+    <div className="space-y-6 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)_22rem] lg:items-start lg:gap-x-6 lg:gap-y-6 lg:space-y-0">
       <LiveRefresh />
-      <div className="lg:col-span-2">
+      <div className="lg:col-span-3">
         <h1 className="text-2xl font-black tracking-tight">E aí, {user.displayName.split(" ")[0]}! 👋</h1>
         <p className="text-sm text-muted">Toque num dia para marcar que está livre e ver quem mais pode.</p>
       </div>
 
-      <Calendar
-        month={month}
-        prevMonth={shiftMonth(month, -1)}
-        nextMonth={shiftMonth(month, 1)}
-        today={today}
-        weeks={weeks}
-        viewerId={user.id}
-        availability={availability}
-        events={events}
-        memberCount={memberCount}
-      />
+      <GroupSidebar groups={groups.map((g) => ({ id: g.id, name: g.name, memberCount: g.memberCount }))} creation={creation} />
+
+      <div className="space-y-6">
+        {groups.length === 0 && (
+          <div className="card space-y-2 text-sm">
+            <p className="text-3xl">👥</p>
+            <h2 className="text-lg font-bold">Comece por um grupo</h2>
+            <p className="text-muted">
+              O BoraMarcar funciona em grupos: você vê quem está livre e combina rolês com a galera de cada grupo.{" "}
+              {creation.hasGoogle
+                ? "Crie o seu em “Meus grupos”."
+                : "Para criar um grupo, ligue sua conta Google no perfil. Ou espere um amigo te chamar para o grupo dele."}
+            </p>
+          </div>
+        )}
+
+        <Calendar
+          month={month}
+          prevMonth={shiftMonth(month, -1)}
+          nextMonth={shiftMonth(month, 1)}
+          today={today}
+          weeks={weeks}
+          viewerId={user.id}
+          availability={availability}
+          events={events}
+          memberCount={memberCount}
+        />
+      </div>
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold">Próximos rolês</h2>
-          <Link href="/roles/novo" className="btn-ghost btn-sm text-accent">+ Criar</Link>
+          {canCreateEvent && <Link href="/roles/novo" className="btn-ghost btn-sm text-accent">+ Criar</Link>}
         </div>
         {upcoming.length === 0 ? (
           <div className="card text-center text-sm text-muted">
             <p className="text-3xl">🦗</p>
-            <p className="mt-2">Nenhum rolê marcado. Que tal puxar um?</p>
-            <Link href="/roles/novo" className="btn-primary mt-3">Criar rolê</Link>
+            <p className="mt-2">Nenhum rolê marcado.{canCreateEvent && " Que tal puxar um?"}</p>
+            {canCreateEvent && <Link href="/roles/novo" className="btn-primary mt-3">Criar rolê</Link>}
           </div>
         ) : (
           <ul className="space-y-3">
             {upcoming.map((event) => (
               <li key={event.id}>
-                <EventCard event={event} />
+                <EventCard event={event} showGroup={groups.length > 1} />
               </li>
             ))}
           </ul>

@@ -16,16 +16,24 @@ Resumo das regras implementadas em `apps/boramarcar/src/domain/`, todas validada
 - Apagar uma conta não tem volta: nome, usuário, senha, Google, disponibilidades e avisos somem, o usuário fica livre
   para outro cadastro, e mensagens, votos e propostas antigas passam a aparecer como **Ex-membro** (ADR-023).
 
+## Grupos
+- Todo rolê é de um **grupo**, e só os membros do grupo veem o rolê, a presença, as propostas e o chat (ADR-026).
+- Só conta com Google cria grupo, e cada pessoa é dona de no máximo **3** grupos ativos. Quem cria é o **dono**.
+- O nome do grupo é único entre os grupos do mesmo dono (sem diferenciar maiúsculas); a descrição é opcional.
+- Só o dono muda nome e descrição. Quem não é membro não vê o grupo.
+- "Quem pode criar um rolê": qualquer membro (padrão) ou só o dono.
+
 ## Calendário de disponibilidade
 - Cada membro marca um dia como livre **o dia todo** ou **a partir de um horário**, e pode desmarcar.
 - No modal do dia, a sua linha vem no topo da lista de livres, com o botão **Desmarcar** à direita; depois vem
   quem está livre o dia todo e então por horário, do mais cedo ao mais tarde.
 - Não dá para marcar dias que já passaram.
-- Cada dia mostra quantos estão livres; tocar no dia mostra os nomes e horários.
+- Cada dia mostra quantos estão livres; tocar no dia mostra os nomes e horários. Só aparecem você e quem
+  divide algum grupo com você.
 - O calendário não tem ligação direta com os rolês (só mostra um 🎉 nos dias que têm rolê).
 
 ## Rolês
-- Qualquer membro cria um rolê com nome, descrição, data, horário de chegada e local; quem cria entra
+- Quem pode criar rolê no grupo cria um rolê, escolhendo o grupo, com nome, descrição, data, horário de chegada e local; quem cria entra
   com presença marcada e com a **coroa** de criador.
 - Não há limite de rolês no mesmo dia.
 - Presença: qualquer membro marca ou desmarca em rolês futuros. A lista segue a ordem de chegada.

@@ -5,10 +5,30 @@ import { FormError } from "@/components/form-status";
 import { SubmitButton } from "@/components/submit-button";
 import { useFormAction } from "@/hooks/use-form-action";
 
-export function NewEventForm({ defaultDate, today }: { defaultDate: string; today: string }) {
+export function NewEventForm({
+  defaultDate,
+  today,
+  groups,
+  defaultGroup,
+}: {
+  defaultDate: string;
+  today: string;
+  groups: { id: string; name: string }[];
+  defaultGroup: string;
+}) {
   const { state, pending, formProps } = useFormAction(createEventAction);
   return (
     <form {...formProps} className="card space-y-4">
+      <div>
+        <label className="label" htmlFor="groupId">Grupo</label>
+        <select id="groupId" name="groupId" className="input" defaultValue={defaultGroup} required>
+          <option value="" disabled>Escolha o grupo</option>
+          {groups.map((g) => (
+            <option key={g.id} value={g.id}>{g.name}</option>
+          ))}
+        </select>
+        <p className="mt-1 text-xs text-muted">Só quem é do grupo vê o rolê.</p>
+      </div>
       <div>
         <label className="label" htmlFor="title">Nome do rolê</label>
         <input id="title" name="title" className="input" maxLength={80} placeholder="Ex.: Churrasco na laje" required />

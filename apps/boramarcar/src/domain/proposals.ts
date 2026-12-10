@@ -26,11 +26,11 @@ export type ProposalInput =
  * - proposta aberta expira quando o rolê começa (calculado na leitura, docs/adr/008).
  */
 
-async function lockProposal(tx: DbOrTx, proposalId: string) {
+async function lockProposal(tx: DbOrTx, proposalId: string, userId: string) {
   if (!isUuid(proposalId)) fail("proposal_not_found", "Proposta não encontrada.");
   const [proposal] = await tx.select().from(proposals).where(eq(proposals.id, proposalId)).limit(1);
   if (!proposal) fail("proposal_not_found", "Proposta não encontrada.");
-  const event = await lockEvent(tx, proposal.eventId);
+  const event = await lockEvent(tx, proposal.eventId, userId);
   // Relê a proposta depois de travar o rolê: o status pode ter mudado na fila.
   const [fresh] = await tx.select().from(proposals).where(eq(proposals.id, proposalId)).limit(1);
   return { proposal: fresh, event };
@@ -75,7 +75,7 @@ export async function createProposal(
   now = new Date(),
 ) {
   return db.transaction(async (tx) => {
-    const event = await lockEvent(tx, eventId);
+    const event = await lockEvent(tx, eventId, userId);
     assertNotStarted(event, now);
     const attendees = await assertAttendee(tx, eventId, userId);
     if (attendees.length < 2) {
@@ -224,7 +224,7 @@ export async function voteOnTimeProposal(
   now = new Date(),
 ) {
   return db.transaction(async (tx) => {
-    const { proposal, event } = await lockProposal(tx, proposalId);
+    const { proposal, event } = await lockProposal(tx, proposalId, userId);
     if (proposal.field !== "time") fail("wrong_field", "Essa proposta não é de horário.");
     assertOpen(proposal);
     assertNotStarted(event, now);
@@ -251,7 +251,7 @@ export async function voteOnTimeProposal(
 /** Apoiar (ou deixar de apoiar) uma proposta de local ou de data. Só orienta: quem decide é o criador. */
 export async function supportProposal(db: Db, userId: string, proposalId: string, support: boolean, now = new Date()) {
   return db.transaction(async (tx) => {
-    const { proposal, event } = await lockProposal(tx, proposalId);
+    const { proposal, event } = await lockProposal(tx, proposalId, userId);
     if (proposal.field === "time") fail("wrong_field", "Proposta de horário é por votação, não por apoio.");
     assertOpen(proposal);
     assertNotStarted(event, now);
@@ -272,7 +272,7 @@ export async function supportProposal(db: Db, userId: string, proposalId: string
 /** O criador aceita ou recusa uma proposta de local ou de data. */
 export async function decideProposal(db: Db, userId: string, proposalId: string, accept: boolean, now = new Date()) {
   return db.transaction(async (tx) => {
-    const { proposal, event } = await lockProposal(tx, proposalId);
+    const { proposal, event } = await lockProposal(tx, proposalId, userId);
     if (proposal.field === "time") fail("wrong_field", "Proposta de horário é decidida pela maioria.");
     assertOpen(proposal);
     assertNotStarted(event, now);

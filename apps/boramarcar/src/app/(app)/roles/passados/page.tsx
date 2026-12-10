@@ -20,7 +20,7 @@ export default async function PastEventsPage() {
       ) : (
         <ul className="space-y-3">
           {events.map((e) => (
-            <li key={e.id}><EventCard event={e} /></li>
+            <li key={e.id}><EventCard event={e} showGroup /></li>
           ))}
         </ul>
       )}

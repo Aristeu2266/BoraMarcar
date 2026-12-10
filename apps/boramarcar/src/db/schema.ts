@@ -22,9 +22,8 @@ import {
  */
 
 // "deleted": conta apagada pelo admin; a linha fica anônima, como "Ex-membro" (docs/adr/023).
-// "pending" e "rejected" não são mais usados desde que o cadastro deixou de pedir aprovação (docs/adr/024);
-// saem do enum na migração dos grupos.
-export const userStatus = pgEnum("user_status", ["pending", "approved", "rejected", "disabled", "deleted"]);
+// "pending" e "rejected" saíram na migração dos grupos: o cadastro não pede mais aprovação (docs/adr/024).
+export const userStatus = pgEnum("user_status", ["approved", "disabled", "deleted"]);
 export const userRole = pgEnum("user_role", ["member", "admin"]);
 export const proposalField = pgEnum("proposal_field", ["time", "place", "date"]);
 export const proposalStatus = pgEnum("proposal_status", ["open", "accepted", "rejected", "expired"]);
@@ -36,6 +35,11 @@ export const notificationType = pgEnum("notification_type", [
   "proposal_expired",
   "creator_transferred",
 ]);
+
+// Quem pode criar rolê ou convite num grupo (docs/adr/026): qualquer membro, membros escolhidos ou só o dono.
+export const groupPolicy = pgEnum("group_policy", ["anyone", "selected", "owner"]);
+// Quem vê um grupo ou rolê. Por enquanto só "group" (membros); "public" virá com grupos e rolês públicos.
+export const visibility = pgEnum("visibility", ["group"]);
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -81,6 +85,46 @@ export const sessions = pgTable(
   (t) => [index("sessions_user_id_idx").on(t.userId)],
 );
 
+/** Grupo de amigos (docs/adr/026): um dono, membros e rolês. Só contas com Google são donas. */
+export const groups = pgTable(
+  "groups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id),
+    createEventPolicy: groupPolicy("create_event_policy").notNull().default("anyone"),
+    createInvitePolicy: groupPolicy("create_invite_policy").notNull().default("anyone"),
+    visibility: visibility("visibility").notNull().default("group"),
+    createdAt: createdAt(),
+    // Grupo apagado (dono saiu sem sucessor): some para todos, com o histórico.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("groups_owner_id_idx").on(t.ownerId),
+    // Nome único entre os grupos ativos do mesmo dono, sem diferenciar maiúsculas.
+    uniqueIndex("groups_owner_name_key")
+      .on(t.ownerId, sql`lower(${t.name})`)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
+
+export const groupMembers = pgTable(
+  "group_members",
+  {
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index("group_members_user_id_idx").on(t.userId)],
+);
+
 export const availabilities = pgTable(
   "availabilities",
   {
@@ -106,10 +150,15 @@ export const events = pgTable(
     creatorId: uuid("creator_id")
       .notNull()
       .references(() => users.id),
+    // Todo rolê pertence a um grupo e só os membros dele veem (docs/adr/026).
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id),
+    visibility: visibility("visibility").notNull().default("group"),
     createdAt: createdAt(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
-  (t) => [index("events_date_idx").on(t.date)],
+  (t) => [index("events_date_idx").on(t.date), index("events_group_id_idx").on(t.groupId)],
 );
 
 export const attendances = pgTable(
@@ -206,5 +255,6 @@ export const notifications = pgTable(
 );
 
 export type User = typeof users.$inferSelect;
+export type Group = typeof groups.$inferSelect;
 export type Event = typeof events.$inferSelect;
 export type Proposal = typeof proposals.$inferSelect;

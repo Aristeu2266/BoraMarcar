@@ -30,6 +30,7 @@ export async function createEventAction(_prev: ActionState, formData: FormData):
   let id = "";
   const result = await runAction(async () => {
     const event = await createEvent(getDb(), user.id, {
+      groupId: str(formData, "groupId"),
       title: str(formData, "title"),
       description: str(formData, "description"),
       date: str(formData, "date"),

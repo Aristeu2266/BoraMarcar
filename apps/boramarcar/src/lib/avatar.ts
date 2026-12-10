@@ -31,3 +31,10 @@ export function initials(displayName: string): string {
   const last = words[words.length - 1][0];
   return (first + last).toLocaleUpperCase("pt-BR");
 }
+
+/** Cor do ícone de iniciais de um grupo: fixa, derivada do id (docs/adr/026). */
+export function groupColor(groupId: string): string {
+  let hash = 0;
+  for (const ch of groupId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+}

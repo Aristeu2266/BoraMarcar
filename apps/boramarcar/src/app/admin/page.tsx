@@ -11,8 +11,6 @@ export const metadata: Metadata = { title: "Admin" };
 const SECTIONS = [
   { status: "approved", title: "Membros ativos", empty: "Nenhum membro ainda." },
   { status: "disabled", title: "Desativados", empty: null },
-  // Só contas antigas, de quando o cadastro pedia aprovação (docs/adr/024).
-  { status: "rejected", title: "Rejeitados", empty: null },
 ] as const;
 
 /** Tela do admin (RF02): só contas. O cadastro é livre; o admin desativa, reativa, gera senha e apaga. */
