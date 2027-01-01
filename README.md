@@ -13,6 +13,7 @@ domínio, essa parte vai para um repositório `arist.eu` próprio, e aqui fica s
 | --- | --- | --- |
 | `/` e qualquer outro caminho | redireciona para `/boramarcar` (por enquanto, [ADR-022](docs/adr/022-tudo-redireciona-para-boramarcar.md)) | [`caddy/Caddyfile`](caddy/Caddyfile) |
 | `/boramarcar` | **BoraMarcar**: combinar rolês com os amigos | [`apps/boramarcar`](apps/boramarcar) |
+| `/cerveja` | Contador de cervejas, temporário ([ADR-035](docs/adr/035-contador-de-cervejas.md)) | [`apps/cerveja`](apps/cerveja) |
 
 ## Rodar tudo com um comando
 
@@ -49,6 +50,7 @@ Tudo em Docker Compose, igual na máquina e no servidor.
 | Pasta | O que tem |
 | --- | --- |
 | `apps/boramarcar` | App Next.js (telas, regras de negócio, testes) |
+| `apps/cerveja` | Contador de cervejas (um arquivo Node, sem dependências) |
 | `caddy/` | Caddyfile e a página da raiz |
 | `scripts/` | Backup e restauração do banco, e o `deploy.sh` que o deploy automático roda no servidor |
 | `docs/` | [Decisões de arquitetura](docs/adr/README.md), [regras de negócio](docs/regras-de-negocio.md), [API (OpenAPI)](docs/api/openapi.yaml) e [deploy](docs/deploy.md) |

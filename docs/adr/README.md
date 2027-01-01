@@ -39,3 +39,4 @@ Status possíveis: **aceita**, **em aberto**, **substituída**.
 | [032](032-fotos-de-grupo.md) | Fotos de grupo no disco do servidor, atrás de uma interface | aceita |
 | [033](033-api-do-role.md) | API v1 do rolê: edição, propostas, votos e chat | aceita |
 | [034](034-painel-de-moderacao.md) | Painel de moderação do admin global | aceita |
+| [035](035-contador-de-cervejas.md) | Contador de cervejas temporário em `/cerveja`, em app separado | aceita |
