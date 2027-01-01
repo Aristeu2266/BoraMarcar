@@ -1,6 +1,6 @@
-// Contador de cervejas: nome, quantidade, confirmar. Tudo em HTML do servidor, sem JavaScript na página.
+// Contador de cervejas: nome, quantidade, confirmar. HTML do servidor; o único script da página é o dos botões − e +.
 import { createServer } from "node:http";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -81,6 +81,17 @@ function openStore(dir) {
   };
 }
 
+const STEPPER_SCRIPT = `
+const input = document.getElementById("cervejas");
+for (const button of document.querySelectorAll("[data-step]")) {
+  button.addEventListener("click", () => {
+    const next = (parseInt(input.value, 10) || 0) + Number(button.dataset.step);
+    input.value = Math.min(Math.max(next, 1), ${MAX_BEERS});
+  });
+}`;
+// O hash libera só este script na Content-Security-Policy; qualquer outro continua bloqueado.
+const STEPPER_HASH = createHash("sha256").update(STEPPER_SCRIPT).digest("base64");
+
 const esc = (value) =>
   String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -109,6 +120,13 @@ button, .button { display: block; width: 100%; margin-top: 16px; padding: 16px; 
   color: #fffaf0; background: #2b1a05; border: 0; border-radius: 12px; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid #fffaf0; outline-offset: 2px; }
+.stepper { display: flex; justify-content: center; gap: 12px; }
+.stepper button { width: 72px; flex: none; margin: 0; padding: 0; font-size: 36px; line-height: 1;
+  touch-action: manipulation; }
+.stepper input { width: 104px; font-size: 32px; font-weight: 700; text-align: center;
+  appearance: textfield; -moz-appearance: textfield; }
+.stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button {
+  -webkit-appearance: none; margin: 0; }
 .check { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
 .check input { width: 24px; height: 24px; flex: none; margin: 0; accent-color: #2b1a05; }
 .back { display: block; margin-top: 20px; text-align: center; }
@@ -143,10 +161,15 @@ ${error(message)}
 <input type="hidden" name="nome" value="${esc(name)}">
 <input type="hidden" name="id" value="${esc(id)}">
 ${remember ? `<input type="hidden" name="lembrar" value="1">` : ""}
-<input id="cervejas" name="cervejas" type="number" inputmode="numeric" min="1" max="${MAX_BEERS}" step="1" required autofocus autocomplete="off">
+<div class="stepper">
+<button type="button" data-step="-1" aria-label="Menos uma">−</button>
+<input id="cervejas" name="cervejas" type="number" inputmode="numeric" value="1" min="1" max="${MAX_BEERS}" step="1" required autocomplete="off">
+<button type="button" data-step="1" aria-label="Mais uma">+</button>
+</div>
 <button>Confirmar</button>
 </form>
-<a class="back" href="${BASE}?trocar=1">${greet ? "Anotar para outra pessoa" : "Trocar o nome"}</a>`);
+<a class="back" href="${BASE}?trocar=1">${greet ? "Anotar para outra pessoa" : "Trocar o nome"}</a>
+<script>${STEPPER_SCRIPT}</script>`);
 
 const doneStep = (beers) => page(`
 <h1>Anotado: ${count(beers)}. Saúde! 🍻</h1>
@@ -193,7 +216,7 @@ export function createApp(dir) {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
         "Content-Security-Policy":
-          "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+          `default-src 'none'; script-src 'sha256-${STEPPER_HASH}'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
       });
       res.end(body);
     };
