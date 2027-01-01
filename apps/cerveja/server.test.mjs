@@ -12,8 +12,9 @@ async function start(t, dir = mkdtempSync(join(tmpdir(), "cerveja-"))) {
   const base = `http://127.0.0.1:${server.address().port}/cerveja`;
   return {
     dir,
-    get: async (path = "") => (await fetch(base + path)).text(),
-    post: (fields) => fetch(base, { method: "POST", body: new URLSearchParams(fields), redirect: "manual" }),
+    get: async (path = "", cookie = "") => (await fetch(base + path, { headers: { cookie } })).text(),
+    post: (fields, cookie = "") =>
+      fetch(base, { method: "POST", body: new URLSearchParams(fields), redirect: "manual", headers: { cookie } }),
   };
 }
 
@@ -40,7 +41,7 @@ test("nome, quantidade, confirmação e total", async (t) => {
 
 test("recusa nome vazio e quantidade inválida", async (t) => {
   const app = await start(t);
-  assert.match(await app.get("?nome=%20"), /Escreva o seu nome/);
+  assert.match(await app.get("?nome=%20"), /Escreva um nome/);
   assert.equal((await app.post({ nome: " ", cervejas: "1" })).status, 400);
   for (const cervejas of ["", "0", "-1", "1.5", "31", "abc"]) {
     assert.equal((await app.post({ nome: "Ana", cervejas })).status, 400, cervejas);
@@ -69,4 +70,29 @@ test("nome com HTML aparece como texto", async (t) => {
   const app = await start(t);
   await app.post({ nome: "<b>Ana</b>", cervejas: "1" });
   assert.doesNotMatch(await app.get("/total"), /<b>/);
+});
+
+test("guarda o nome no celular e cumprimenta na próxima vez", async (t) => {
+  const app = await start(t);
+  const res = await app.post({ nome: "João", cervejas: "1" });
+  const cookie = res.headers.get("set-cookie").split(";")[0];
+  assert.match(await app.get("", cookie), /Olá, João! Quantas cervejas dessa vez\?/);
+  assert.match(await app.get("?trocar=1", cookie), /Anotar para quem\?/);
+});
+
+test("anotar para outra pessoa só troca o nome guardado se a caixa for marcada", async (t) => {
+  const app = await start(t);
+  const cookie = "cerveja_nome=Ana";
+  const other = await app.post({ nome: "Bia", cervejas: "1" }, cookie);
+  assert.equal(other.headers.get("set-cookie"), null);
+  assert.match(await app.get("?nome=Bia&lembrar=1", cookie), /name="lembrar" value="1"/);
+  const change = await app.post({ nome: "Bia", cervejas: "1", lembrar: "1" }, cookie);
+  assert.match(change.headers.get("set-cookie"), /^cerveja_nome=Bia;/);
+});
+
+test("nome guardado inválido é ignorado", async (t) => {
+  const app = await start(t);
+  for (const value of ["%E0%A4%A", "%20", "a".repeat(41)]) {
+    assert.match(await app.get("", `cerveja_nome=${value}`), /Qual é o seu nome\?/);
+  }
 });
