@@ -77,3 +77,7 @@ jobs:
         run: ./scripts/test-caddy.sh
       - name: Build da imagem do BoraMarcar
         run: docker build -t boramarcar ./apps/boramarcar
+      - name: Testes e imagem do contador de cervejas
+        run: |
+          docker run --rm -v "$PWD/apps/cerveja:/app:ro" -w /app node:22-bookworm-slim node --test
+          docker build -t cerveja ./apps/cerveja

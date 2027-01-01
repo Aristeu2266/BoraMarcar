@@ -23,6 +23,13 @@
 		reverse_proxy boramarcar:3000
 	}
 
+	# Contador de cervejas, temporário (docs/adr/035).
+	@cerveja path /cerveja /cerveja/*
+	handle @cerveja {
+		encode zstd gzip
+		reverse_proxy cerveja:3000
+	}
+
 	# Endereço antigo (o app se chamava Rolezeiros, docs/adr/021): redireciona mantendo o resto
 	# do caminho e a query, para links e favoritos antigos continuarem funcionando.
 	@rolezeiros_antigo path /rolezeiros /rolezeiros/*

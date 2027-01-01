@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Sobe só o Caddy com o Caddyfile do repositório e confere os redirecionamentos com curl.
 # Roda no CI (job "Imagem Docker e Compose"); na máquina: ./scripts/test-caddy.sh
-# O app não precisa estar no ar: os caminhos testados aqui não chegam ao reverse_proxy.
+# Os apps não precisam estar no ar.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -40,6 +40,10 @@ expect /teste 302 /boramarcar
 expect "/qualquer/coisa?x=1" 302 /boramarcar
 expect "/rolezeiros/entrar?x=1" 301 "/boramarcar/entrar?x=1"
 expect /rolezeiros/ 301 /boramarcar/
+# Sem o container no ar, 502 mostra que o caminho chega ao contador em vez de ser redirecionado.
+expect /cerveja 502 ""
+expect /cerveja/total 502 ""
+expect /cervejaria 302 /boramarcar
 expect /robots.txt 200 ""
 
 exit "$fail"

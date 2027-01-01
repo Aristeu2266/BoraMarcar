@@ -39,6 +39,14 @@ services:
       db:
         condition: service_healthy
 
+  # Contador de cervejas, temporário (docs/adr/035).
+  cerveja:
+    build:
+      context: ./apps/cerveja
+    restart: unless-stopped
+    volumes:
+      - cerveja:/app/dados
+
   db:
     image: postgres:17-alpine
     restart: unless-stopped
@@ -59,3 +67,4 @@ volumes:
   caddy_data:
   caddy_config:
   uploads:
+  cerveja:
